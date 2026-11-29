@@ -2641,9 +2641,14 @@
                         const useRemoteQ = (Number(remoteQ.updatedAt) || 0) >= (Number(localQ.updatedAt) || 0);
                         const baseQ = useRemoteQ ? remoteQ : localQ;
                         const otherQ = useRemoteQ ? localQ : remoteQ;
+                        const mergedHistory = Array.from(new Set([
+                            ...(Array.isArray(otherQ.history) ? otherQ.history : []),
+                            ...(Array.isArray(baseQ.history) ? baseQ.history : [])
+                        ])).filter(id => pilots.some(p => p.id === id));
                         qotwState = {
                             ...otherQ,
                             ...baseQ,
+                            history: mergedHistory,
                             likes: baseQ.weekKey === otherQ.weekKey
                                 ? { ...(otherQ.likes || {}), ...(baseQ.likes || {}) }
                                 : { ...(baseQ.likes || {}) }
@@ -2734,9 +2739,14 @@
                     const useLocalQ = (Number(localQ.updatedAt) || 0) >= (Number(remoteQ.updatedAt) || 0);
                     const baseQ = useLocalQ ? localQ : remoteQ;
                     const otherQ = useLocalQ ? remoteQ : localQ;
+                    const mergedPushHistory = Array.from(new Set([
+                        ...(Array.isArray(otherQ.history) ? otherQ.history : []),
+                        ...(Array.isArray(baseQ.history) ? baseQ.history : [])
+                    ])).filter(id => mergedPilots.some(p => p.id === id));
                     const mergedQotw = {
                         ...otherQ,
                         ...baseQ,
+                        history: mergedPushHistory,
                         likes: baseQ.weekKey === otherQ.weekKey
                             ? { ...(otherQ.likes || {}), ...(baseQ.likes || {}) }
                             : { ...(baseQ.likes || {}) }
@@ -2960,20 +2970,34 @@
         function ensureWeeklyQuadSelection() {
             if (!pilots.length) return null;
             const weekKey = getCurrentIsoWeekKey();
+            const validPilotIds = new Set(pilots.map(p => p.id));
+            let cleanHistory = Array.from(new Set(Array.isArray(qotwState.history) ? qotwState.history : []))
+                .filter(id => validPilotIds.has(id));
+            let changed = cleanHistory.length !== (Array.isArray(qotwState.history) ? qotwState.history.length : 0);
+
             let chosen = (qotwState.weekKey === weekKey) ? pilots.find(p => p.id === qotwState.pilotId) : null;
 
             if (!chosen) {
                 chosen = getDeterministicWeeklyPilot(weekKey) || pilots[0];
-                const used = Array.isArray(qotwState.history) ? qotwState.history : [];
-                if (!used.includes(chosen.id)) {
-                    used.push(chosen.id);
+                if (!cleanHistory.includes(chosen.id)) {
+                    cleanHistory.push(chosen.id);
                 }
                 qotwState.weekKey = weekKey;
                 qotwState.pilotId = chosen.id;
-                qotwState.history = used;
+                qotwState.history = cleanHistory;
                 qotwState.likes = {};
                 qotwState.updatedAt = Date.now();
-                saveState(false);
+                changed = true;
+            } else {
+                if (!cleanHistory.includes(chosen.id)) {
+                    cleanHistory.push(chosen.id);
+                    changed = true;
+                }
+                qotwState.history = cleanHistory;
+            }
+
+            if (changed) {
+                saveState(true);
             }
             return chosen;
         }
@@ -5080,6 +5104,14 @@
                     pilots = pilots.filter(p => p.id !== pilotId);
                     listings = listings.filter(l => l.sellerId !== pilotId);
                     rides = rides.filter(r => r.creatorId !== pilotId);
+                    if (Array.isArray(qotwState.history)) {
+                        qotwState.history = qotwState.history.filter(id => id !== pilotId);
+                    }
+                    if (qotwState.pilotId === pilotId) {
+                        qotwState.weekKey = '';
+                        qotwState.pilotId = '';
+                    }
+                    qotwState.updatedAt = Date.now();
                     saveState();
                     refreshAllViews();
                     showToast(`${target.name} rimosso dalla squadra.`);
