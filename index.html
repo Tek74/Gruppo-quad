@@ -5682,37 +5682,62 @@
 
         function startContinuousCloudSync() {
             const baseUrl = normalizeCloudBaseUrl(FIREBASE_RTDB_URL);
+            let realtimeConnected = false;
+            let fallbackPollStarted = false;
+
+            const startFallbackPolling = () => {
+                if (fallbackPollStarted) return;
+                fallbackPollStarted = true;
+                if (cloudAutoSyncTimer) clearInterval(cloudAutoSyncTimer);
+                // Fallback soltanto se SSE non è disponibile: niente download completi ogni 10 secondi.
+                cloudAutoSyncTimer = setInterval(() => {
+                    if (!realtimeConnected && !document.hidden && !isUserActivelyEditingForm()) {
+                        pullStateFromCloud(false, true);
+                    }
+                }, 60000);
+            };
+
             try {
                 if (cloudEventSource) cloudEventSource.close();
                 cloudEventSource = new EventSource(`${baseUrl}/${CLOUD_NODE}.json`);
+                cloudEventSource.onopen = () => {
+                    realtimeConnected = true;
+                    updateCloudIndicator('Cloud Live', 'bg-emerald-400');
+                };
+                cloudEventSource.onerror = () => {
+                    realtimeConnected = false;
+                    startFallbackPolling();
+                    console.warn('Connessione realtime Firebase interrotta: attivo controllo di recupero ogni 60 secondi.');
+                };
                 const onCloudStreamUpdate = async (evt) => {
                     try {
                         if (!evt || !evt.data || evt.data === 'null') return;
                         if (isUserActivelyEditingForm()) return;
+                        // Mantiene la logica di merge già presente: tutti i dispositivi riallineano
+                        // lo stato condiviso quando Firebase segnala una modifica.
                         await pullStateFromCloud(false, true);
-                    } catch (e) {}
+                    } catch (e) {
+                        console.warn('Aggiornamento realtime non completato:', e);
+                    }
                 };
                 cloudEventSource.addEventListener('put', onCloudStreamUpdate);
                 cloudEventSource.addEventListener('patch', onCloudStreamUpdate);
             } catch (e) {
-                console.warn('SSE Cloud non disponibile, attivo polling continuo:', e);
+                console.warn('SSE Cloud non disponibile, attivo controllo di recupero:', e);
+                startFallbackPolling();
             }
-
-            if (cloudAutoSyncTimer) clearInterval(cloudAutoSyncTimer);
-            cloudAutoSyncTimer = setInterval(() => {
-                if (!document.hidden && !isUserActivelyEditingForm()) {
-                    pullStateFromCloud(false, true);
-                }
-            }, 10000);
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && !isUserActivelyEditingForm()) {
-                    pullStateFromCloud(false, true);
+                    // Se realtime è attivo non serve un'altra lettura completa al ritorno in pagina.
+                    if (!realtimeConnected) pullStateFromCloud(false, true);
                 }
             });
 
             window.addEventListener('online', () => {
-                pushStateToCloud(false).then(() => pullStateFromCloud(false, true));
+                pushStateToCloud(false).then(() => {
+                    if (!realtimeConnected) pullStateFromCloud(false, true);
+                });
             });
         }
 
