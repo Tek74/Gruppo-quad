@@ -301,6 +301,51 @@
         </div>
     </div>
 
+    <!-- ==================== MODALE PROPONI VIDEO / REEL ==================== -->
+    <div id="propose-video-modal" data-modal="true" style="z-index: 10025;" class="fixed inset-0 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-mud-900 border border-quad-500/40 rounded-3xl max-w-md w-full p-6 shadow-2xl my-auto space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-stone-800">
+                <h3 class="text-lg font-black text-white flex items-center gap-2">
+                    <i class="fa-solid fa-film text-quad-500"></i> Proponi Reel / Video Community
+                </h3>
+                <button type="button" onclick="closeProposeVideoModal()" class="text-stone-400 hover:text-white p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form id="propose-video-form" onsubmit="handleSaveProposedVideo(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-semibold text-stone-300 mb-1">Titolo Video / Reel *</label>
+                    <input type="text" id="pv-title" required maxlength="80" placeholder="Es. Salita nel bosco dopo il temporale"
+                           class="w-full bg-mud-800 border border-stone-700 focus:border-quad-500 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-stone-300 mb-1">Rubrica *</label>
+                    <select id="pv-category" class="w-full bg-mud-800 border border-stone-700 focus:border-quad-500 rounded-xl px-3 py-2.5 text-xs font-semibold text-white focus:outline-none">
+                        <option value="Il tuo giro in quad">🏁 Il tuo giro in quad</option>
+                        <option value="La tua modifica">🔧 La tua modifica</option>
+                        <option value="Il tuo mezzo">🏍️ Il tuo mezzo</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-stone-300 mb-1">Link Instagram / YouTube / TikTok *</label>
+                    <input type="url" id="pv-url" required placeholder="https://www.instagram.com/reel/..."
+                           class="w-full bg-mud-800 border border-stone-700 focus:border-quad-500 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-stone-300 mb-1">Descrizione breve (opzionale)</label>
+                    <input type="text" id="pv-notes" maxlength="140" placeholder="Es. Ripresa onboard sul sentiero del Mincio"
+                           class="w-full bg-mud-800 border border-stone-700 focus:border-quad-500 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none">
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="closeProposeVideoModal()" class="px-4 py-2.5 rounded-xl bg-stone-800 text-stone-300 text-xs font-semibold cursor-pointer">Annulla</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-quad-600 hover:from-red-500 hover:to-quad-500 text-white text-xs font-black shadow-lg shadow-red-600/25 cursor-pointer">
+                        Pubblica Video
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- ==================== MODALE MODIFICA LINK SOCIAL UFFICIALI (ADMIN) ==================== -->
     <div id="social-links-modal" data-modal="true" style="z-index: 10025;" class="fixed inset-0 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
         <div class="bg-mud-900 border border-amber-500/40 rounded-3xl max-w-2xl w-full p-6 shadow-2xl my-auto space-y-4">
@@ -953,23 +998,18 @@
                 </button>
             </form>
 
-            <!-- Azioni Rapide: Nuovo Pilota + Installa App + Profilo Demo -->
-            <div class="grid grid-cols-3 gap-2 pt-1">
+            <!-- Azioni Rapide: Nuovo Pilota + Installa App -->
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
                 <button type="button" onclick="openNewPilotModal()"
-                        class="py-2.5 px-2.5 rounded-xl bg-forest-600 hover:bg-forest-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-forest-600/25 transition cursor-pointer">
+                        class="py-2.5 px-3 rounded-xl bg-forest-600 hover:bg-forest-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-forest-600/25 transition cursor-pointer">
                     <i class="fa-solid fa-user-plus"></i>
                     <span>Nuovo Pilota</span>
                 </button>
                 <button type="button" id="login-install-app-btn" onclick="triggerPwaInstall()"
-                        class="py-2.5 px-2.5 rounded-xl bg-quad-500/20 hover:bg-quad-600 border border-quad-500/50 text-quad-300 hover:text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-quad-600/15 transition cursor-pointer"
+                        class="py-2.5 px-3 rounded-xl bg-quad-500/20 hover:bg-quad-600 border border-quad-500/50 text-quad-300 hover:text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-quad-600/15 transition cursor-pointer"
                         title="Installa GRUPPOQUAD sul telefono o PC">
                     <i class="fa-solid fa-download"></i>
-                    <span>Installa</span>
-                </button>
-                <button type="button" onclick="fillDemoCredentials('profilo.demo@gmail.com', '1234')"
-                        class="py-2.5 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
-                    <i class="fa-solid fa-user-check text-quad-400"></i>
-                    <span>Demo</span>
+                    <span>Installa App</span>
                 </button>
             </div>
 
@@ -2817,14 +2857,6 @@
             }
         }
 
-        function fillDemoCredentials(email, pin) {
-            const u = document.getElementById('login-username-input');
-            const p = document.getElementById('login-pin-input');
-            if (u) u.value = email;
-            if (p) p.value = pin;
-            handleLoginSubmit(new Event('submit'));
-        }
-
         function handleLoginSubmit(event) {
             if (event) event.preventDefault();
             const email = (document.getElementById('login-username-input')?.value || '').trim().toLowerCase();
@@ -3332,7 +3364,14 @@
 
         function renderCommunityVideoBoard() {
             const grid = document.getElementById('dashboard-community-videos-grid');
+            const badge = document.getElementById('proposed-videos-count-badge');
+            if (badge) {
+                badge.textContent = String(proposedVideos.length);
+                badge.classList.toggle('hidden', proposedVideos.length === 0);
+            }
             if (!grid) return;
+            const me = getCurrentPilot();
+            const isAdmin = isCurrentUserAdmin();
             const cat = document.getElementById('community-video-category-filter')?.value || 'ALL';
             const list = proposedVideos.filter(v => cat === 'ALL' || v.category === cat);
 
@@ -3341,10 +3380,15 @@
                 return;
             }
 
-            grid.innerHTML = list.map(v => `
+            grid.innerHTML = list.map(v => {
+                const canDel = Boolean(me && (v.authorId === me.id || isAdmin));
+                return `
                 <div class="bg-mud-950 border border-stone-800 rounded-2xl p-4 flex flex-col justify-between gap-3">
                     <div>
-                        <span class="inline-block px-2 py-0.5 rounded-full bg-quad-500/15 text-quad-400 text-[10px] font-bold mb-1.5">${escapeHtml(v.category)}</span>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="inline-block px-2 py-0.5 rounded-full bg-quad-500/15 text-quad-400 text-[10px] font-bold">${escapeHtml(v.category)}</span>
+                            ${canDel ? `<button type="button" onclick="deleteProposedVideo('${escapeHtml(v.id)}')" class="text-stone-500 hover:text-red-400 text-[11px] cursor-pointer" title="Rimuovi video"><i class="fa-solid fa-trash-can"></i></button>` : ''}
+                        </div>
                         <h4 class="text-xs font-bold text-white">${escapeHtml(v.title)}</h4>
                         <p class="text-[11px] text-stone-400 mt-1">${escapeHtml(v.notes || '')}</p>
                     </div>
@@ -3356,28 +3400,56 @@
                         </a>
                     </div>
                 </div>
-            `).join('');
+            `}).join('');
         }
 
         function openProposeVideoModal() {
+            const modal = document.getElementById('propose-video-modal');
+            if (!modal) return;
+            document.getElementById('propose-video-form')?.reset();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function handleSaveProposedVideo(event) {
+            event.preventDefault();
             const me = getCurrentPilot();
-            const title = prompt('Inserisci un titolo breve per il tuo Reel / Video:');
-            if (!title || !title.trim()) return;
-            const url = prompt('Incolla il link del tuo Reel Instagram / YouTube / TikTok:');
-            if (!url || !url.trim()) return;
+            const title = (document.getElementById('pv-title')?.value || '').trim();
+            const category = document.getElementById('pv-category')?.value || 'Il tuo giro in quad';
+            const url = (document.getElementById('pv-url')?.value || '').trim();
+            const notes = (document.getElementById('pv-notes')?.value || '').trim();
+            if (!title || !url) {
+                showToast('Inserisci titolo e link del video/reel.', true);
+                return;
+            }
             proposedVideos.unshift({
                 id: 'vid_' + Date.now(),
                 authorId: me?.id || 'pilot_guest',
                 authorName: me?.name || 'Pilota',
-                title: title.trim(),
-                category: 'Il tuo giro in quad',
-                url: url.trim(),
-                notes: 'Condiviso dalla squadra',
+                title,
+                category,
+                url,
+                notes: notes || 'Condiviso dalla squadra',
                 createdAt: Date.now()
             });
             saveState();
+            closeProposeVideoModal();
             renderCommunityVideoBoard();
             showToast('Video pubblicato nella bacheca community!');
+        }
+
+        function deleteProposedVideo(vidId) {
+            const me = getCurrentPilot();
+            const vid = proposedVideos.find(v => v.id === vidId);
+            if (!me || !vid) return;
+            if (vid.authorId !== me.id && !isCurrentUserAdmin()) return;
+            showConfirmModal('Elimina Video', `Vuoi rimuovere "${vid.title}" dalla bacheca?`, () => {
+                deletedRecordIds = Array.from(new Set([...deletedRecordIds, String(vidId)]));
+                proposedVideos = proposedVideos.filter(v => v.id !== vidId);
+                saveState();
+                renderCommunityVideoBoard();
+                showToast('Video rimosso dalla bacheca.');
+            });
         }
 
         function openSocialLinksModal() {
@@ -4162,7 +4234,21 @@
             document.getElementById('ride-datetimes-list').innerHTML = '';
             clearRideProgramInput();
             renderRidesList();
-            showToast('Nuova uscita pubblicata!');
+            showToast('Nuova uscita pubblicata e notificata al gruppo!');
+
+            try {
+                if (typeof PUSH_BACKEND_URL === 'string' && PUSH_BACKEND_URL.startsWith('http')) {
+                    fetch(PUSH_BACKEND_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            title: `Nuova Uscita: ${title}`,
+                            message: `Organizzata da ${me.name} • Ritrovo: ${meeting}`,
+                            url: window.location.href
+                        })
+                    }).catch(() => {});
+                }
+            } catch (e) {}
         }
 
         function toggleRideParticipation(rideId) {
@@ -4407,6 +4493,7 @@
                                     : `<button type="button" onclick="setActiveVehicle('${escapeHtml(v.id)}')" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-quad-600 text-stone-200 hover:text-white text-[10px] font-bold cursor-pointer">Usa questo</button>`
                                 }
                                 <button type="button" onclick="openVehicleModal('${escapeHtml(v.id)}')" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 text-[10px] font-bold cursor-pointer">Modifica</button>
+                                ${(me.vehicles || []).length > 1 ? `<button type="button" onclick="deleteGarageVehicle('${escapeHtml(v.id)}')" class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold cursor-pointer">Elimina</button>` : ''}
                             </div>
                         </div>
                     `;
@@ -4445,6 +4532,22 @@
                     `).join('');
                 }
             }
+        }
+
+        function deleteGarageVehicle(vehId) {
+            const me = getCurrentPilot();
+            if (!me || !Array.isArray(me.vehicles) || me.vehicles.length <= 1) return;
+            const target = me.vehicles.find(v => v.id === vehId);
+            showConfirmModal('Rimuovi Mezzo', `Vuoi rimuovere "${target?.model || 'questo mezzo'}" dal tuo garage?`, () => {
+                me.vehicles = me.vehicles.filter(v => v.id !== vehId);
+                if (me.activeVehicleId === vehId) {
+                    me.activeVehicleId = me.vehicles[0].id;
+                    me.avatarPhoto = me.vehicles[0].photo || '';
+                }
+                saveState();
+                refreshAllViews();
+                showToast('Mezzo rimosso dal garage.');
+            });
         }
 
         function setActiveVehicle(vehId) {
@@ -4684,7 +4787,7 @@
             previewVehiclePhotoUrl('');
         }
 
-        function handleSaveGarage(event) {
+        async function handleSaveGarage(event) {
             event.preventDefault();
             const me = getCurrentPilot();
             if (!me) return;
@@ -4700,6 +4803,7 @@
             const photoVal = (document.getElementById('garage-avatar-url')?.value || '').trim();
             applyProfilePhotoToCurrentUser(photoVal, false);
 
+            await geocodeHomeCity(false);
             saveState();
             refreshAllViews();
             showToast('Profilo, foto e dati GPS salvati con successo!');
@@ -4736,7 +4840,7 @@
 
             const newId = 'pilot_' + Date.now();
             const vehId = 'veh_' + Date.now();
-            pilots.push({
+            const newPilotObj = {
                 id: newId,
                 firstName,
                 lastName,
@@ -4761,13 +4865,28 @@
                     photo: ''
                 }],
                 qotwReview: null
-            });
+            };
+            pilots.push(newPilotObj);
 
             currentPilotId = newId;
             saveState();
             closeNewPilotModal();
             enterAppShell();
             showToast(`Benvenuto nella squadra, ${firstName}!`);
+
+            if (city) {
+                fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(city + ', Italia')}`)
+                    .then(r => r.json())
+                    .then(res => {
+                        if (Array.isArray(res) && res[0]) {
+                            newPilotObj.lat = parseFloat(res[0].lat);
+                            newPilotObj.lng = parseFloat(res[0].lon);
+                            saveState();
+                            refreshAllViews();
+                        }
+                    })
+                    .catch(() => {});
+            }
         }
 
         function openRecoverPinModal() {
@@ -5189,7 +5308,13 @@
                 modal.classList.remove('flex');
             }
         }
-        function closeProposeVideoModal() {}
+        function closeProposeVideoModal() {
+            const modal = document.getElementById('propose-video-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
         function closeSocialLinksModal() {
             const modal = document.getElementById('social-links-modal');
             if (modal) {
