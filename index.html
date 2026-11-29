@@ -2583,7 +2583,9 @@
 
         function loadInitialState() {
             try {
-                const rawPilots = localStorage.getItem(STORAGE_KEYS.PILOTS) || localStorage.getItem('gq_pilots_v4') || localStorage.getItem('gq_pilots_v3');
+                // Pulizia vecchie chiavi cache locali obsoleti per evitare disallineamenti tra PC e telefono
+                ['gq_pilots_v4', 'gq_pilots_v3', 'gq_pilots_v2', 'gq_pilots_v1'].forEach(k => localStorage.removeItem(k));
+                const rawPilots = localStorage.getItem(STORAGE_KEYS.PILOTS);
                 pilots = rawPilots ? JSON.parse(rawPilots) : JSON.parse(JSON.stringify(DEFAULT_PILOTS));
                 if (!Array.isArray(pilots)) pilots = JSON.parse(JSON.stringify(DEFAULT_PILOTS));
             } catch (e) {
@@ -2650,6 +2652,26 @@
             return Boolean(me && (me.isAdmin || (me.email || '').toLowerCase() === 'tecchionicola@gmail.com'));
         }
 
+        function normalizePilotsList(list) {
+            if (!Array.isArray(list)) return [];
+            const byId = new Map();
+            const byEmail = new Map();
+            list.forEach(p => {
+                if (!p || !p.id) return;
+                const pid = String(p.id).trim();
+                const emailKey = String(p.email || '').trim().toLowerCase();
+                if (emailKey && byEmail.has(emailKey)) {
+                    const existingId = byEmail.get(emailKey);
+                    const existing = byId.get(existingId);
+                    byId.set(existingId, { ...existing, ...p, id: existingId });
+                    return;
+                }
+                byId.set(pid, { ...p, id: pid });
+                if (emailKey) byEmail.set(emailKey, pid);
+            });
+            return Array.from(byId.values());
+        }
+
         async function pullStateFromCloud(notify = false, isSystemBoot = false) {
             // Lo scaricamento da Cloud Live è consentito solo all'Amministratore (o in fase di inizializzazione interna protetta)
             if (!isSystemBoot && !isCurrentUserAdmin()) {
@@ -2661,14 +2683,20 @@
             const baseUrl = normalizeCloudBaseUrl(FIREBASE_RTDB_URL);
             try {
                 updateCloudIndicator('Lettura Cloud...', 'bg-amber-400');
-                const resp = await fetch(`${baseUrl}/${CLOUD_NODE}.json`, { cache: 'no-store' });
+                const cacheBuster = `?_t=${Date.now()}`;
+                const resp = await fetch(`${baseUrl}/${CLOUD_NODE}.json${cacheBuster}`, {
+                    cache: 'no-store',
+                    headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
+                });
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const data = await resp.json();
                 if (data && typeof data === 'object') {
-                    // Unisci per ID: un dispositivo con dati meno recenti non elimina record cloud.
+                    // Il Cloud Live è la fonte principale: allinea esattamente PC e App telefono
                     deletedPilotIds = Array.from(new Set([...(Array.isArray(data.deletedPilotIds) ? data.deletedPilotIds : []), ...deletedPilotIds]));
                     deletedRecordIds = Array.from(new Set([...(Array.isArray(data.deletedRecordIds) ? data.deletedRecordIds : []), ...deletedRecordIds]));
-                    pilots = mergeRecordsById(data.pilots, pilots).filter(p => !deletedPilotIds.includes(String(p.id)));
+                    const remotePilots = Array.isArray(data.pilots) ? data.pilots : [];
+                    const basePilots = remotePilots.length > 0 ? remotePilots : pilots;
+                    pilots = normalizePilotsList(basePilots).filter(p => !deletedPilotIds.includes(String(p.id)));
                     listings = mergeRecordsById(data.listings, listings).filter(item => !deletedRecordIds.includes(String(item.id)));
                     rides = mergeRecordsById(data.rides, rides).filter(item => !deletedRecordIds.includes(String(item.id)));
                     chatMessages = mergeRecordsById(data.chatMessages, chatMessages).filter(item => !deletedRecordIds.includes(String(item.id))).slice(-500);
@@ -2756,14 +2784,17 @@
                         throw new Error('Invio bloccato: elenco piloti vuoto.');
                     }
                     updateCloudIndicator('Verifica Cloud...', 'bg-amber-400');
-                    const currentResp = await fetch(`${baseUrl}/${CLOUD_NODE}.json`, { cache: 'no-store' });
+                    const currentResp = await fetch(`${baseUrl}/${CLOUD_NODE}.json?_t=${Date.now()}`, {
+                        cache: 'no-store',
+                        headers: { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache' }
+                    });
                     if (!currentResp.ok) throw new Error('Lettura prima del salvataggio fallita: HTTP ' + currentResp.status);
                     const remote = await currentResp.json() || {};
 
                     // Recupera record eventualmente assenti sul dispositivo prima di inviare modifiche.
                     const mergedDeletedPilotIds = Array.from(new Set([...(Array.isArray(remote.deletedPilotIds) ? remote.deletedPilotIds : []), ...deletedPilotIds]));
                     const mergedDeletedRecordIds = Array.from(new Set([...(Array.isArray(remote.deletedRecordIds) ? remote.deletedRecordIds : []), ...deletedRecordIds]));
-                    const mergedPilots = mergeRecordsById(remote.pilots, pilots).filter(p => !mergedDeletedPilotIds.includes(String(p.id)));
+                    const mergedPilots = normalizePilotsList(mergeRecordsById(remote.pilots, pilots)).filter(p => !mergedDeletedPilotIds.includes(String(p.id)));
                     const mergedListings = mergeRecordsById(remote.listings, listings).filter(item => !mergedDeletedRecordIds.includes(String(item.id)));
                     const mergedRides = mergeRecordsById(remote.rides, rides).filter(item => !mergedDeletedRecordIds.includes(String(item.id)));
                     const mergedChat = mergeRecordsById(remote.chatMessages, chatMessages).filter(item => !mergedDeletedRecordIds.includes(String(item.id))).slice(-500);
@@ -4822,8 +4853,9 @@
             modal.classList.remove('flex');
         }
 
-        function handleCreatePilot(event) {
+        async function handleCreatePilot(event) {
             event.preventDefault();
+            await pullStateFromCloud(false, true);
             const firstName = document.getElementById('new-pilot-first-name').value.trim();
             const lastName = document.getElementById('new-pilot-last-name').value.trim();
             const email = document.getElementById('new-pilot-email').value.trim().toLowerCase();
@@ -4834,7 +4866,7 @@
             const city = document.getElementById('new-pilot-city').value.trim();
 
             if (pilots.some(p => (p.email || '').toLowerCase() === email)) {
-                showToast('Questa email è già registrata! Usa "Invia Codice" per accedere.', true);
+                showToast('Questa email è già registrata! Accedi con la tua password o chiedi reset.', true);
                 return;
             }
 
@@ -5631,6 +5663,28 @@
 
         // ==================== AVVIO APPLICAZIONE ====================
         window.addEventListener('DOMContentLoaded', async () => {
+            // Rimuove eventuali vecchi Service Worker di cache HTML che bloccano l'aggiornamento sull'app del telefono
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(regs => {
+                    regs.forEach(reg => {
+                        const scriptUrl = reg.active?.scriptURL || reg.installing?.scriptURL || reg.waiting?.scriptURL || '';
+                        if (scriptUrl && !scriptUrl.includes('OneSignal')) {
+                            reg.unregister();
+                        } else {
+                            reg.update().catch(() => {});
+                        }
+                    });
+                }).catch(() => {});
+            }
+            if ('caches' in window) {
+                caches.keys().then(keys => {
+                    keys.forEach(k => {
+                        if (!k.toLowerCase().includes('onesignal')) {
+                            caches.delete(k).catch(() => {});
+                        }
+                    });
+                }).catch(() => {});
+            }
             loadInitialState();
             initQotwStarPickers();
             bindQotwEvents();
