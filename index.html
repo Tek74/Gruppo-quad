@@ -993,6 +993,14 @@
                     </div>
                 </div>
 
+                <label class="flex items-center justify-between bg-mud-950/90 border border-stone-800 rounded-xl px-3.5 py-2 cursor-pointer select-none">
+                    <span class="flex items-center gap-2 text-xs text-stone-300 font-semibold">
+                        <input type="checkbox" id="login-remember-me" checked class="w-4 h-4 accent-quad-500 rounded cursor-pointer">
+                        <span>Resta connesso su questo dispositivo</span>
+                    </span>
+                    <span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-shield-check mr-0.5"></i>PWA</span>
+                </label>
+
                 <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-quad-600 to-quad-500 hover:from-quad-500 hover:to-amber-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-quad-600/30 transition cursor-pointer">
                     <i class="fa-solid fa-right-to-bracket mr-1.5"></i> Entra nel Gruppo
                 </button>
@@ -2611,7 +2619,9 @@
                 pinRecoveryRequests = JSON.parse(localStorage.getItem('gq_pin_recovery_reqs_v1') || '[]');
                 if (!Array.isArray(pinRecoveryRequests)) pinRecoveryRequests = [];
                 qotwState = JSON.parse(localStorage.getItem(STORAGE_KEYS.QOTW)) || { weekKey: '', pilotId: pilots[0]?.id || 'pilot_nicola', history: [pilots[0]?.id || 'pilot_nicola'], likes: {} };
-                currentPilotId = null; // All'avvio/installazione mostra sempre la schermata iniziale di login
+                const rememberPref = localStorage.getItem('gq_remember_session_v5');
+                const savedId = localStorage.getItem(STORAGE_KEYS.CURRENT_ID);
+                currentPilotId = (rememberPref !== '0' && savedId && pilots.some(p => p.id === savedId)) ? savedId : null;
                 deletedPilotIds = JSON.parse(localStorage.getItem('gq_deleted_pilot_ids_v1') || '[]');
                 if (!Array.isArray(deletedPilotIds)) deletedPilotIds = [];
                 deletedRecordIds = JSON.parse(localStorage.getItem('gq_deleted_record_ids_v1') || '[]');
@@ -2905,6 +2915,8 @@
                 return;
             }
 
+            const rememberMe = document.getElementById('login-remember-me')?.checked !== false;
+            localStorage.setItem('gq_remember_session_v5', rememberMe ? '1' : '0');
             currentPilotId = found.id;
             saveState();
             enterAppShell();
@@ -3841,16 +3853,15 @@
             if (files.length > remaining) {
                 showToast(`Puoi caricare al massimo 5 foto: aggiunte le prime ${remaining}.`, true);
             }
-            toProcess.forEach(file => {
+            toProcess.forEach(async (file) => {
                 if (!file.type.startsWith('image/')) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                    if (pendingListingPhotos.length < 5 && reader.result) {
-                        pendingListingPhotos.push(String(reader.result));
+                try {
+                    const compressed = await compressImageFileToDataUrl(file, 960, 0.80);
+                    if (pendingListingPhotos.length < 5 && compressed) {
+                        pendingListingPhotos.push(compressed);
                         renderListingPhotosPreview();
                     }
-                };
-                reader.readAsDataURL(file);
+                } catch (e) {}
             });
             event.target.value = '';
         }
@@ -4130,10 +4141,31 @@
             const badge = document.getElementById('ride-program-type-badge');
             const clearBtn = document.getElementById('ride-clear-program-btn');
             if (!file) return;
-            const allowed = ['image/jpeg', 'image/png', 'application/pdf'];
-            if (!allowed.includes(file.type) || file.size > 1.5 * 1024 * 1024) {
-                showToast('Seleziona un JPG, PNG o PDF valido, massimo 1,5 MB.', true);
+            const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+            if (!allowed.includes(file.type) || (file.type === 'application/pdf' && file.size > 2.5 * 1024 * 1024)) {
+                showToast('Seleziona un JPG/PNG/WebP oppure un PDF valido (max 2,5 MB).', true);
                 clearRideProgramInput();
+                return;
+            }
+            if (file.type.startsWith('image/')) {
+                compressImageFileToDataUrl(file, 1280, 0.82).then(compressedData => {
+                    pendingRideAttachment = {
+                        name: file.name,
+                        type: 'image/jpeg',
+                        data: compressedData,
+                        size: compressedData.length
+                    };
+                    if (box) box.classList.remove('hidden');
+                    if (hint) hint.textContent = 'Immagine ottimizzata e pronta: verrà salvata con l’uscita.';
+                    if (status) status.textContent = file.name;
+                    if (badge) badge.textContent = 'IMMAGINE';
+                    if (img) {
+                        img.src = pendingRideAttachment.data;
+                        img.classList.remove('hidden');
+                    }
+                    if (pdfIcon) pdfIcon.classList.add('hidden');
+                    if (clearBtn) clearBtn.classList.remove('hidden');
+                }).catch(() => showToast('Errore ottimizzazione immagine.', true));
                 return;
             }
             const reader = new FileReader();
@@ -4478,6 +4510,19 @@
             input.value = '';
             saveState();
             renderChatMessages();
+            try {
+                if (typeof PUSH_BACKEND_URL === 'string' && PUSH_BACKEND_URL.startsWith('http')) {
+                    fetch(PUSH_BACKEND_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            title: `Radio Squadra • ${me.name}`,
+                            message: text.slice(0, 140),
+                            url: window.location.href
+                        })
+                    }).catch(() => {});
+                }
+            } catch (e) {}
         }
 
         // ==================== PROFILO, GARAGE MULTI-MEZZO & ADMIN ====================
@@ -5439,8 +5484,18 @@
         }
 
         function updatePushBellButtonUI(enabled) {
+            const btn = document.getElementById('push-bell-btn');
+            const icon = document.getElementById('push-bell-icon');
             const label = document.getElementById('push-bell-label');
             if (label) label.textContent = enabled ? 'Avvisi Attivi' : 'Attiva Avvisi';
+            if (icon) {
+                icon.className = enabled ? 'fa-solid fa-bell' : 'fa-regular fa-bell-slash';
+            }
+            if (btn) {
+                btn.className = enabled
+                    ? 'px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-bold text-emerald-400 flex items-center gap-1.5 transition cursor-pointer'
+                    : 'px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-bold text-amber-300 flex items-center gap-1.5 transition cursor-pointer';
+            }
         }
 
         function requestPushNotificationsPermission() {
@@ -5690,15 +5745,19 @@
             bindQotwEvents();
             renderLoginSocialLinks();
 
-            // All'apertura/installazione dell'app mostra sempre la schermata iniziale di login
-            currentPilotId = null;
-            localStorage.removeItem(STORAGE_KEYS.CURRENT_ID);
-            document.getElementById('app-shell')?.classList.add('hidden');
-            document.getElementById('login-screen')?.classList.remove('hidden');
-
-            // Sincronizzazione iniziale e avvio sync continua in tempo reale con il Cloud
+            // Sincronizzazione iniziale con Cloud Live
             await pullStateFromCloud(false, true);
             renderLoginSocialLinks();
+
+            if (currentPilotId && pilots.some(p => p.id === currentPilotId)) {
+                enterAppShell();
+            } else {
+                currentPilotId = null;
+                localStorage.removeItem(STORAGE_KEYS.CURRENT_ID);
+                document.getElementById('app-shell')?.classList.add('hidden');
+                document.getElementById('login-screen')?.classList.remove('hidden');
+            }
+
             startContinuousCloudSync();
         });
     </script>
