@@ -2251,7 +2251,7 @@
             QOTW: 'gq_qotw_v5'
         };
 
-        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz7FnBDurjM1NT0ceEEicVzNlEoQlp-fFSevVN2A3GdHxSwXUPlVvVZTpwhvxM0SFgp/exec";
+        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby8HJWjDH-NvlzpTDcpfBMM-S0KMoToycyTWr0uibHhnzwSRnOPbj8vtXei9bIuarMhag/exec";
 
         function normalizeCloudBaseUrl(url) {
             if (!url || typeof url !== 'string') return GOOGLE_APPS_SCRIPT_URL;
@@ -3044,7 +3044,7 @@
             }
         }
 
-        function handleLoginSubmit(event) {
+        async function handleLoginSubmit(event) {
             if (event) event.preventDefault();
             const email = (document.getElementById('login-username-input')?.value || '').trim().toLowerCase();
             const secret = (document.getElementById('login-pin-input')?.value || '').trim();
@@ -3054,8 +3054,24 @@
                 return;
             }
 
-            // Verifica stretta: corrispondenza esatta tra Email registrata e Password/PIN segreto
-            const found = pilots.find(p => (p.email || '').toLowerCase() === email && String(p.pin) === secret);
+            const matchPilot = () => pilots.find(p =>
+                String(p.email || '').trim().toLowerCase() === email &&
+                String(p.pin ?? '').trim() === secret
+            );
+
+            let found = matchPilot();
+
+            // Se non trovato in locale, forza un aggiornamento dal Cloud prima di rifiutare l'accesso
+            if (!found) {
+                try {
+                    await pullStateFromCloud(false, true);
+                    renderLoginSocialLinks();
+                    found = matchPilot();
+                } catch (e) {
+                    console.warn('Sync Cloud pre-login non riuscita:', e);
+                }
+            }
+
             if (!found) {
                 showToast('Email o Password/PIN errati. Se hai dimenticato la password chiedi il reset all\'Admin.', true);
                 return;
