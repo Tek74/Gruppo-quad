@@ -2208,10 +2208,7 @@
             QOTW: 'gq_qotw_v5'
         };
 
-       const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzRbUEYh31QwGozS0-kHNjTgiINQ-ZrICLd--w4WabcSsYLvbZfBHbpa8QxJFYpcQ7Mfw/exec";
-        ;
-
-";
+        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz7FnBDurjM1NT0ceEEicVzNlEoQlp-fFSevVN2A3GdHxSwXUPlVvVZTpwhvxM0SFgp/exec";
 
         function normalizeCloudBaseUrl(url) {
             if (!url || typeof url !== 'string') return GOOGLE_APPS_SCRIPT_URL;
@@ -2487,12 +2484,6 @@
         let lastCloudSyncAt = null;
         let pendingRideAttachment = null;
         let cloudPushQueue = Promise.resolve();
-        // Coordinamento unico tra letture e scritture: evita pull concorrenti e
-        // impedisce che una risposta Cloud più lenta sovrascriva modifiche recenti.
-        let cloudPullInProgress = false;
-        let cloudWriteInProgress = false;
-        let cloudWritesPending = 0;
-        let cloudMutationRevision = 0;
         let deletedPilotIds = [];
         let deletedRecordIds = [];
 
@@ -2663,10 +2654,7 @@
                 console.warn('Errore salvataggio locale:', e);
                 showToast('Spazio locale insufficiente: esporta i dati e riduci le immagini.', true);
             }
-            if (pushToCloud) {
-                cloudMutationRevision++;
-                pushStateToCloud();
-            }
+            if (pushToCloud) pushStateToCloud();
         }
 
         function isCurrentUserAdmin() {
@@ -2695,16 +2683,11 @@
         }
 
         async function pullStateFromCloud(notify = false, isSystemBoot = false) {
-            // Non avviare letture sovrapposte o durante una scrittura: il Cloud va
-            // letto dopo che la coda di salvataggio ha terminato.
-            if (cloudPullInProgress || cloudWriteInProgress || cloudWritesPending > 0) return;
-            cloudPullInProgress = true;
             // Lo scaricamento da Cloud Live è consentito solo all'Amministratore (o in fase di inizializzazione interna protetta)
             if (!isSystemBoot && !isCurrentUserAdmin()) {
                 if (notify) {
                     showToast('Accesso negato: solo l’Amministratore può scaricare i dati da Cloud Live.', true);
                 }
-                cloudPullInProgress = false;
                 return;
             }
             const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
@@ -2771,8 +2754,6 @@
                 console.warn('Google Sheets pull warning:', err);
                 updateCloudIndicator('Locale Offline', 'bg-amber-500');
                 if (notify) showToast('Impossibile raggiungere Google Sheets al momento.', true);
-            } finally {
-                cloudPullInProgress = false;
             }
         }
 
@@ -2814,11 +2795,8 @@
 
         async function pushStateToCloud(notify = false) {
             // Serializza le scritture verso Google Sheets & Google Drive (Apps Script)
-            cloudWritesPending++;
             cloudPushQueue = cloudPushQueue.then(async () => {
                 const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
-                const revisionAtStart = cloudMutationRevision;
-                cloudWriteInProgress = true;
                 try {
                     if (!Array.isArray(pilots) || pilots.length === 0) {
                         throw new Error('Invio bloccato: elenco piloti vuoto.');
@@ -2898,14 +2876,6 @@
                         throw new Error(saveRes.error || 'Errore salvataggio su Google Sheets');
                     }
 
-                    // Se nel frattempo l'utente ha modificato ancora i dati, non sostituire
-                    // lo stato locale con la risposta relativa alla revisione precedente.
-                    if (revisionAtStart !== cloudMutationRevision) {
-                        console.warn('Risposta Cloud precedente ignorata: sono presenti modifiche locali più recenti.');
-                        updateCloudIndicator('Invio aggiornamenti…', 'bg-amber-400');
-                        return;
-                    }
-
                     // Se lo script ha convertito foto Base64 in link Google Drive, aggiorna subito lo stato locale
                     const returnedState = (saveRes && saveRes.state && typeof saveRes.state === 'object') ? saveRes.state : null;
                     if (returnedState) {
@@ -2937,14 +2907,8 @@
                     console.warn('Google Sheets push warning:', err);
                     updateCloudIndicator('Locale Offline', 'bg-amber-500');
                     if (notify) showToast(err.message || 'Errore invio dati a Google Sheets.', true);
-                } finally {
-                    cloudWriteInProgress = false;
-                    cloudWritesPending = Math.max(0, cloudWritesPending - 1);
                 }
-            }).catch(err => {
-                cloudWriteInProgress = false;
-                console.warn('Cloud queue error:', err);
-            });
+            }).catch(err => console.warn('Cloud queue error:', err));
             return cloudPushQueue;
         }
 
@@ -5761,7 +5725,7 @@
 
             // Polling real-time verso Google Sheets ogni 10 secondi con bypass automatico della cache browser
             cloudAutoSyncTimer = setInterval(() => {
-                if (!document.hidden && !isUserActivelyEditingForm() && !cloudWriteInProgress && cloudWritesPending === 0 && !cloudPullInProgress) {
+                if (!document.hidden && !isUserActivelyEditingForm()) {
                     pullStateFromCloud(false, true);
                 }
             }, 10000);
@@ -5773,7 +5737,7 @@
             });
 
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden && !isUserActivelyEditingForm() && !cloudWriteInProgress && cloudWritesPending === 0 && !cloudPullInProgress) {
+                if (!document.hidden && !isUserActivelyEditingForm()) {
                     pullStateFromCloud(false, true);
                 }
             });
@@ -5828,5 +5792,5 @@
             startContinuousCloudSync();
         });
     </script>
- </body>
+</body>
 </html>
