@@ -5825,5 +5825,99 @@
             startContinuousCloudSync();
         });
     </script>
+    <script>
+(function() {
+  // URL del tuo nuovo Google Apps Script
+  const NEW_CLOUD_URL = "https://google.com";
+
+  // 1. Svuota eventuali vecchi dati locali "fantasma" al primo avvio con il nuovo sistema
+  if (!localStorage.getItem("gq_migrated_v6")) {
+    ["gq_pilots_v5", "gq_listings_v5", "gq_rides_v5", "gq_chat_v5", "gq_socials_v5", "gq_videos_v5", "gq_qotw_v5"].forEach(k => localStorage.removeItem(k));
+    localStorage.setItem("gq_migrated_v6", "true");
+  }
+
+  // 2. Scarica i dati reali dal nuovo Google Sheet (Piloti, Mercatino, Raduni, Radio)
+  async function syncFromNewGoogleSheet() {
+    try {
+      const res = await fetch(NEW_CLOUD_URL + "?t=" + Date.now());
+      const data = await res.json();
+      if (!data || !Array.isArray(data.piloti)) return;
+
+      const mappedPilots = data.piloti.map(p => {
+        let vehicles = [];
+        try { vehicles = typeof p.garage_json === "string" ? JSON.parse(p.garage_json) : (p.garage_json || []); } catch(e) {}
+        if (!Array.isArray(vehicles) || vehicles.length === 0) {
+          vehicles = [{
+            id: "veh_" + p.id,
+            type: "Quad / ATV",
+            model: p.mezzo || "Quad / ATV",
+            cc: Number(p.cilindrata) || 450,
+            tire: "0.45 Bar",
+            drive: "4x4 Inseribile + Blocco Diff.",
+            photo: p.foto || ""
+          }];
+        }
+        return {
+          id: String(p.id),
+          firstName: p.nome || "",
+          lastName: p.cognome || "",
+          name: ((p.nome || "") + " " + (p.cognome || "")).trim(),
+          email: String(p.email || "").trim(),
+          pin: String(p.password || "1234").trim(),
+          phone: String(p.whatsapp || "").trim(),
+          city: p.citta || "",
+          lat: Number(p.lat) || 45.3541,
+          lng: Number(p.lng) || 10.7336,
+          status: p.stato || "Pronto al Trail",
+          isAdmin: p.isAdmin === true || String(p.isAdmin).toUpperCase() === "TRUE",
+          offeredAmount: Number(p.offerta) || 0,
+          activeVehicleId: vehicles[0].id,
+          vehicles: vehicles,
+          avatar: p.foto || vehicles[0].photo || ""
+        };
+      });
+
+      // Aggiorna la memoria dell'app con i dati reali del foglio Google
+      localStorage.setItem("gq_pilots_v5", JSON.stringify(mappedPilots));
+      if (Array.isArray(data.mercatino)) localStorage.setItem("gq_listings_v5", JSON.stringify(data.mercatino));
+      if (Array.isArray(data.raduni)) localStorage.setItem("gq_rides_v5", JSON.stringify(data.raduni));
+      if (Array.isArray(data.radio)) localStorage.setItem("gq_chat_v5", JSON.stringify(data.radio));
+
+      // Ricarica i dati a schermo se le funzioni dell'app sono già pronte
+      if (typeof loadState === "function") loadState();
+      if (typeof renderAll === "function") renderAll();
+      if (typeof updateLoginStats === "function") updateLoginStats();
+    } catch (err) {
+      console.error("Errore sincronizzazione Google Sheet:", err);
+    }
+  }
+
+  // 3. Intercetta salvataggi e cancellazioni e li invia riga per riga al nuovo Google Sheet
+  window.pushRowToSheet = async function(sheetName, action, payloadData) {
+    try {
+      await fetch(NEW_CLOUD_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sheet: sheetName,
+          action: action,
+          row: action === "save" ? payloadData : undefined,
+          id: action === "delete" ? payloadData : undefined
+        })
+      });
+    } catch (e) {
+      console.error("Errore invio a Google Sheet:", e);
+    }
+  };
+
+  // Avvia la sincronizzazione all'apertura e ogni 30 secondi su tutti i dispositivi
+  window.addEventListener("DOMContentLoaded", () => {
+    syncFromNewGoogleSheet();
+    setInterval(syncFromNewGoogleSheet, 30000);
+  });
+})();
+</script>
+
 </body>
 </html>
