@@ -161,8 +161,6 @@
     <!-- Leaflet CSS & JS per Mappa Interattiva -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <!-- SheetJS per lettura/esportazione diretta file Excel (.xlsx) -->
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- Connessione Database Cloud Google Sheets & Google Drive (Apps Script Web App) -->
     <script>
         tailwind.config = {
@@ -639,43 +637,6 @@
             <button type="button" onclick="closePushBanner()" class="text-stone-400 hover:text-white p-1 cursor-pointer">
                 <i class="fa-solid fa-xmark text-sm"></i>
             </button>
-        </div>
-    </div>
-
-    <!-- ==================== MODALE POPUP GESTIONE NOTIFICHE PUSH ==================== -->
-    <div id="push-permission-modal" data-modal="true" style="z-index: 10015;" class="fixed inset-0 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4">
-        <div class="bg-mud-900 border border-quad-500/45 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <div class="flex items-center justify-between pb-3 border-b border-stone-800">
-                <h3 class="text-lg font-black text-white flex items-center gap-2">
-                    <i class="fa-solid fa-bell text-quad-500"></i> Notifiche Push Squadra
-                </h3>
-                <button type="button" onclick="closePushPermissionModal()" class="text-stone-400 hover:text-white p-1 cursor-pointer">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
-            </div>
-            <div class="bg-mud-950 border border-stone-800 rounded-2xl p-4 space-y-2 text-xs text-stone-300">
-                <div class="flex items-center justify-between">
-                    <span class="text-stone-400">Stato Browser / Dispositivo:</span>
-                    <span id="push-modal-status-badge" class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Verifica in corso...</span>
-                </div>
-                <p class="leading-relaxed text-stone-300 pt-1">
-                    Attiva gli avvisi push per ricevere subito sul telefono o PC le notifiche su <strong class="text-white">nuovi giri, raduni, messaggi Radio Squadra e annunci Mercatino</strong>.
-                </p>
-                <p id="push-modal-ios-hint" class="hidden text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5">
-                    <i class="fa-brands fa-apple mr-1"></i> Su iPhone/iPad: aggiungi prima GRUPPOQUAD alla schermata Home (Condividi &rarr; Aggiungi a schermata Home), poi attiva le notifiche da qui.
-                </p>
-            </div>
-            <div class="flex flex-wrap justify-end gap-2 pt-1">
-                <button type="button" onclick="triggerTestPushBanner()" class="px-3.5 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer">
-                    <i class="fa-solid fa-vial mr-1"></i> Prova Popup
-                </button>
-                <button type="button" onclick="closePushPermissionModal()" class="px-4 py-2.5 rounded-xl bg-stone-800 text-stone-300 text-xs font-semibold cursor-pointer">
-                    Chiudi
-                </button>
-                <button type="button" id="push-modal-activate-btn" onclick="confirmEnablePushNotifications()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-forest-500 hover:from-emerald-500 hover:to-emerald-400 text-white text-xs font-black shadow-lg shadow-emerald-600/25 cursor-pointer">
-                    <i class="fa-solid fa-bell mr-1.5"></i> Attiva Notifiche
-                </button>
-            </div>
         </div>
     </div>
 
@@ -1718,11 +1679,7 @@
                                         class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer">
                                     <i class="fa-solid fa-cloud-arrow-down"></i> Scarica Cloud Live
                                 </button>
-                                <button type="button" onclick="exportDatabaseXlsxAdmin()"
-                                        class="px-3 py-1.5 rounded-xl bg-quad-600 hover:bg-quad-500 text-white text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer">
-                                    <i class="fa-solid fa-file-excel"></i> Scarica XLSX
-                                </button>
-                                                                <button type="button" onclick="exportCloudBackupJsonAdmin()"
+                                <button type="button" onclick="exportCloudBackupJsonAdmin()"
                                         class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer">
                                     <i class="fa-solid fa-file-arrow-down"></i> Esporta JSON
                                 </button>
@@ -2251,7 +2208,7 @@
             QOTW: 'gq_qotw_v5'
         };
 
-        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby8HJWjDH-NvlzpTDcpfBMM-S0KMoToycyTWr0uibHhnzwSRnOPbj8vtXei9bIuarMhag/exec";
+        const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz7FnBDurjM1NT0ceEEicVzNlEoQlp-fFSevVN2A3GdHxSwXUPlVvVZTpwhvxM0SFgp/exec";
 
         function normalizeCloudBaseUrl(url) {
             if (!url || typeof url !== 'string') return GOOGLE_APPS_SCRIPT_URL;
@@ -2589,78 +2546,19 @@
         function getPilotActiveVehicle(pilot) {
             if (!pilot) return { model: 'Quad ATV', cc: 500, tire: '0.45 Bar', drive: '4x4', photo: '' };
             const list = Array.isArray(pilot.vehicles) ? pilot.vehicles : [];
-            const targetId = String(pilot.activeVehicleId || '').trim();
-            const base = list.find(v => String(v.id || '').trim() === targetId)
-                || list.find(v => pilot.quadModel && String(v.model || '').toLowerCase() === String(pilot.quadModel).toLowerCase())
-                || list[0]
-                || {
-                    id: 'veh_default',
-                    type: 'Quad / ATV',
-                    model: pilot.quadModel || 'Quad ATV',
-                    cc: pilot.cc || 500,
-                    tire: '0.45 Bar',
-                    drive: '4x4',
-                    photo: ''
-                };
+            const base = list.find(v => v.id === pilot.activeVehicleId) || list[0] || {
+                id: 'veh_default',
+                type: 'Quad / ATV',
+                model: pilot.quadModel || 'Quad ATV',
+                cc: pilot.cc || 500,
+                tire: '0.45 Bar',
+                drive: '4x4',
+                photo: ''
+            };
             return {
                 ...base,
-                photo: (base.photo && String(base.photo).trim()) ? String(base.photo).trim() : (pilot.avatarPhoto || pilot.avatar || '')
+                photo: base.photo || pilot.avatarPhoto || ''
             };
-        }
-
-        const ITALIAN_CITY_GPS_MAP = {
-            'valeggio sul mincio': { lat: 45.3541, lng: 10.7336 },
-            'valeggio': { lat: 45.3541, lng: 10.7336 },
-            'mozzecane': { lat: 45.3086, lng: 10.8183 },
-            'camposampiero': { lat: 45.5703, lng: 11.9333 },
-            'pernumia': { lat: 45.2611, lng: 11.7789 },
-            'santa maria di sala': { lat: 45.5089, lng: 12.0361 },
-            'conegliano': { lat: 45.8872, lng: 12.2969 },
-            'verona': { lat: 45.4384, lng: 10.9916 },
-            'saonara': { lat: 45.3711, lng: 11.9839 },
-            'milano': { lat: 45.4642, lng: 9.1900 },
-            'ville di fiemme': { lat: 46.3025, lng: 11.4481 },
-            'mestre': { lat: 45.4906, lng: 12.2422 },
-            'venezia': { lat: 45.4408, lng: 12.3155 },
-            'olbia': { lat: 40.9236, lng: 9.4964 },
-            'peschiera del garda': { lat: 45.4396, lng: 10.6917 },
-            'mantova': { lat: 45.1564, lng: 10.7914 },
-            'villafranca di verona': { lat: 45.3502, lng: 10.8442 },
-            'bussolengo': { lat: 45.4748, lng: 10.8485 },
-            'padova': { lat: 45.4064, lng: 11.8768 }
-        };
-
-        function resolveKnownItalianCityCoords(cityStr) {
-            const clean = String(cityStr || '').trim().toLowerCase();
-            if (!clean) return null;
-            for (const [key, coords] of Object.entries(ITALIAN_CITY_GPS_MAP)) {
-                if (clean.includes(key)) return coords;
-            }
-            return null;
-        }
-
-        function repairPilotsGpsCoordinates(pilotsArray) {
-            let fixed = false;
-            (Array.isArray(pilotsArray) ? pilotsArray : []).forEach(p => {
-                if (!p) return;
-                if (p.id === 'pilot_nicola' && !String(p.city || '').trim()) {
-                    p.city = 'Valeggio sul Mincio (VR)';
-                    fixed = true;
-                }
-                const known = resolveKnownItalianCityCoords(p.city);
-                const curLat = Number(p.lat);
-                const curLng = Number(p.lng);
-                const isPlaceholderValeggio = Math.abs(curLat - 45.3541) < 0.0005 && Math.abs(curLng - 10.7336) < 0.0005;
-                const isPlaceholderRome = Math.abs(curLat - 41.87194) < 0.01 && Math.abs(curLng - 12.56738) < 0.01;
-                const isWrongCosenza = Math.abs(curLat - 39.307132) < 0.01 && Math.abs(curLng - 16.247412) < 0.01;
-                const isInvalid = !Number.isFinite(curLat) || !Number.isFinite(curLng) || curLat === 0 || curLng === 0;
-                if (known && (isInvalid || isPlaceholderRome || isWrongCosenza || (isPlaceholderValeggio && !String(p.city || '').toLowerCase().includes('valeggio')))) {
-                    p.lat = known.lat;
-                    p.lng = known.lng;
-                    fixed = true;
-                }
-            });
-            return fixed;
         }
 
         function calculateDistanceKm(lat1, lon1, lat2, lon2) {
@@ -2703,7 +2601,6 @@
             }
 
             // Mantiene l'account principale già previsto dal progetto, senza creare profili demo.
-            repairPilotsGpsCoordinates(pilots);
             const adminIdx = pilots.findIndex(p => (p.email || '').toLowerCase() === 'tecchionicola@gmail.com');
             if (adminIdx >= 0) {
                 pilots[adminIdx].phone = pilots[adminIdx].phone || '+393497802369';
@@ -2818,11 +2715,7 @@
                     const remotePilots = Array.isArray(data.pilots) ? data.pilots : [];
                     const basePilots = remotePilots.length > 0 ? remotePilots : pilots;
                     pilots = normalizePilotsList(basePilots).filter(p => !deletedPilotIds.includes(String(p.id)));
-                    const gpsRepaired = repairPilotsGpsCoordinates(pilots);
                     listings = mergeRecordsById(data.listings, listings).filter(item => !deletedRecordIds.includes(String(item.id)));
-                    if (Array.isArray(data.socialLinks) && data.socialLinks.length > 0) {
-                        socialLinks = mergeRecordsById(data.socialLinks, socialLinks);
-                    }
                     rides = mergeRecordsById(data.rides, rides).filter(item => !deletedRecordIds.includes(String(item.id)));
                     chatMessages = mergeRecordsById(data.chatMessages, chatMessages).filter(item => !deletedRecordIds.includes(String(item.id))).slice(-500);
                     socialLinks = mergeRecordsById(data.socialLinks, socialLinks);
@@ -2849,7 +2742,7 @@
                     }
                     const admin = pilots.find(p => (p.email || '').toLowerCase() === 'tecchionicola@gmail.com');
                     if (admin) admin.isAdmin = true;
-                    saveState(Boolean(gpsRepaired && isCurrentUserAdmin()));
+                    saveState(false);
                     refreshAllViews();
                     if (notify) showToast('Scaricamento da Google Sheets completato (Solo Admin).');
                 } else if (notify) {
@@ -2956,18 +2849,15 @@
                             : { ...(baseQ.likes || {}) }
                     };
 
-                    repairPilotsGpsCoordinates(mergedPilots);
                     const payload = {
                         action: 'save',
                         pilots: mergedPilots,
                         deletedPilotIds: mergedDeletedPilotIds,
                         deletedRecordIds: mergedDeletedRecordIds,
                         listings: mergedListings,
-                        mercatino: mergedListings,
                         rides: mergedRides,
                         chatMessages: mergedChat,
                         socialLinks: mergedSocials,
-                        socials: mergedSocials,
                         proposedVideos: mergedVideos,
                         pinRecoveryRequests: mergedPinReqs,
                         qotwState: mergedQotw,
@@ -3044,7 +2934,7 @@
             }
         }
 
-        async function handleLoginSubmit(event) {
+        function handleLoginSubmit(event) {
             if (event) event.preventDefault();
             const email = (document.getElementById('login-username-input')?.value || '').trim().toLowerCase();
             const secret = (document.getElementById('login-pin-input')?.value || '').trim();
@@ -3054,24 +2944,8 @@
                 return;
             }
 
-            const matchPilot = () => pilots.find(p =>
-                String(p.email || '').trim().toLowerCase() === email &&
-                String(p.pin ?? '').trim() === secret
-            );
-
-            let found = matchPilot();
-
-            // Se non trovato in locale, forza un aggiornamento dal Cloud prima di rifiutare l'accesso
-            if (!found) {
-                try {
-                    await pullStateFromCloud(false, true);
-                    renderLoginSocialLinks();
-                    found = matchPilot();
-                } catch (e) {
-                    console.warn('Sync Cloud pre-login non riuscita:', e);
-                }
-            }
-
+            // Verifica stretta: corrispondenza esatta tra Email registrata e Password/PIN segreto
+            const found = pilots.find(p => (p.email || '').toLowerCase() === email && String(p.pin) === secret);
             if (!found) {
                 showToast('Email o Password/PIN errati. Se hai dimenticato la password chiedi il reset all\'Admin.', true);
                 return;
@@ -3130,12 +3004,6 @@
             refreshAllViews();
             if (window.OneSignalDeferred && window.oneSignalReady) {
                 window.OneSignalDeferred.push(os => syncOneSignalUserIdentity(os));
-            }
-            const perm = ('Notification' in window) ? Notification.permission : 'granted';
-            updatePushBellButtonUI(perm === 'granted' || Boolean(window.gqNotificationsEnabled));
-            if (perm === 'default' && !sessionStorage.getItem('gq_push_prompted_v1')) {
-                sessionStorage.setItem('gq_push_prompted_v1', '1');
-                setTimeout(() => openPushPermissionModal(), 1200);
             }
         }
 
@@ -3767,20 +3635,10 @@
                 const veh = getPilotActiveVehicle(pilot);
                 const photoSrc = (veh && veh.photo) ? veh.photo : window.FALLBACK_QUAD_SVG;
                 const isMe = pilot.id === me.id;
-                const shortModel = String(veh.model || 'Quad').slice(0, 16);
                 const icon = L.divIcon({
                     className: '',
-                    html: `<div style="position:relative;width:54px;height:62px;display:flex;flex-direction:column;align-items:center;">
-                        <div class="${isMe ? 'home-gps-marker' : 'custom-quad-marker'}" style="width:48px;height:48px;overflow:hidden;padding:2px;border-radius:9999px;background:#141210;position:relative;">
-                            <img src="${escapeHtml(photoSrc)}" onerror="this.onerror=null; this.src=FALLBACK_QUAD_SVG;" style="width:100%;height:100%;object-fit:cover;border-radius:9999px;" alt="${escapeHtml(veh.model || pilot.name)}">
-                        </div>
-                        <span style="margin-top:-6px;background:${isMe ? '#059669' : '#ea580c'};color:#fff;font-size:9px;font-weight:800;padding:1px 6px;border-radius:9999px;white-space:nowrap;border:1px solid #0c0a09;box-shadow:0 2px 6px rgba(0,0,0,0.65);max-width:86px;overflow:hidden;text-overflow:ellipsis;">
-                            ${escapeHtml(shortModel)}
-                        </span>
-                    </div>`,
-                    iconSize: [54, 62],
-                    iconAnchor: [27, 26],
-                    popupAnchor: [0, -24]
+                    html: `<div class="${isMe ? 'home-gps-marker' : 'custom-quad-marker'} w-11 h-11 overflow-hidden p-0.5"><img src="${escapeHtml(photoSrc)}" onerror="this.onerror=null; this.src=FALLBACK_QUAD_SVG;" class="w-full h-full object-cover rounded-full" alt="${escapeHtml(veh.model || pilot.name)}"></div>`,
+                    iconSize: [44, 44], iconAnchor: [22, 22]
                 });
                 L.marker([lat, lng], { icon }).addTo(quadMapInstance)
                     .bindPopup(`<div style="min-width:165px"><img src="${escapeHtml(photoSrc)}" onerror="this.onerror=null; this.src=FALLBACK_QUAD_SVG;" style="width:100%;height:78px;object-fit:cover;border-radius:8px;margin-bottom:6px;"><strong>${escapeHtml(pilot.name)}</strong><br>${escapeHtml(veh.model)}<br>${escapeHtml(pilot.city)}${isMe ? ' (Casa Tua)' : ` • ${dist.toFixed(1)} km`}</div>`);
@@ -4204,8 +4062,7 @@
                 showToast('Nuovo annuncio pubblicato nel mercatino!');
             }
 
-            deletedRecordIds = deletedRecordIds.filter(id => !listings.some(l => String(l.id) === String(id)));
-            saveState(true);
+            saveState();
             closeListingModal();
             renderMarketplace();
             renderDashboardData();
@@ -4902,21 +4759,8 @@
             const me = getCurrentPilot();
             const city = (document.getElementById('garage-city')?.value || '').trim();
             if (!me || !city) return;
-            me.city = city;
             const statusEl = document.getElementById('garage-geocode-status');
             if (statusEl) statusEl.textContent = 'Ricerca coordinate GPS in corso...';
-
-            const known = resolveKnownItalianCityCoords(city);
-            if (known) {
-                me.lat = known.lat;
-                me.lng = known.lng;
-                if (statusEl) statusEl.textContent = `Coordinate GPS rilevate: ${me.lat.toFixed(4)}, ${me.lng.toFixed(4)}`;
-                initOrUpdateHomeMap();
-                saveState(true);
-                if (notify) showToast('Posizione GPS aggiornata e salvata!');
-                return;
-            }
-
             try {
                 const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(city + ', Italia')}`);
                 const results = await resp.json();
@@ -4925,7 +4769,6 @@
                     me.lng = parseFloat(results[0].lon);
                     if (statusEl) statusEl.textContent = `Coordinate trovate: ${me.lat.toFixed(4)}, ${me.lng.toFixed(4)}`;
                     initOrUpdateHomeMap();
-                    saveState(true);
                     if (notify) showToast('Posizione GPS aggiornata dalla località!');
                 } else if (statusEl) {
                     statusEl.textContent = 'Località non trovata con precisione, mantengo coordinate attuali.';
@@ -5691,192 +5534,20 @@
             }
         }
 
-        function openPushPermissionModal() {
-            const modal = document.getElementById('push-permission-modal');
-            const badge = document.getElementById('push-modal-status-badge');
-            const iosHint = document.getElementById('push-modal-ios-hint');
-            if (!modal) return;
-            const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
-            if (badge) {
-                if (perm === 'granted' || window.gqNotificationsEnabled) {
-                    badge.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold';
-                    badge.textContent = 'Attive su questo dispositivo';
-                } else if (perm === 'denied') {
-                    badge.className = 'px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-400 font-bold';
-                    badge.textContent = 'Bloccate dal Browser';
-                } else {
-                    badge.className = 'px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold';
-                    badge.textContent = 'Da Attivare';
-                }
-            }
-            if (iosHint) {
-                iosHint.classList.toggle('hidden', !(isIosBrowser() && !isStandalonePwa()));
-            }
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closePushPermissionModal() {
-            const modal = document.getElementById('push-permission-modal');
-            if (!modal) return;
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function showInAppPushPopup(title, body) {
-            const banner = document.getElementById('push-notification-banner');
-            const tEl = document.getElementById('push-banner-title');
-            const bEl = document.getElementById('push-banner-body');
-            if (!banner) return;
-            if (tEl) tEl.textContent = title || 'Avviso GRUPPOQUAD';
-            if (bEl) bEl.textContent = body || 'Nuovo aggiornamento dalla squadra.';
-            banner.classList.remove('hidden');
-            banner.classList.add('push-banner-enter');
-            clearTimeout(window._gqPushBannerTimer);
-            window._gqPushBannerTimer = setTimeout(() => closePushBanner(), 6500);
-        }
-
-        function triggerTestPushBanner() {
-            showInAppPushPopup('Avviso Squadra GRUPPOQUAD', 'Notifiche push attive! Riceverai qui e sul dispositivo tutti gli avvisi su uscite, radio e mercatino.');
-        }
-
-        async function confirmEnablePushNotifications() {
-            try {
-                if ('Notification' in window && Notification.permission === 'default') {
-                    await Notification.requestPermission();
-                }
-                if (window.OneSignalDeferred && window.oneSignalReady) {
-                    window.OneSignalDeferred.push(async OneSignal => {
-                        try {
-                            await OneSignal.Notifications.requestPermission();
-                            if (OneSignal.User?.PushSubscription?.optIn) {
-                                await OneSignal.User.PushSubscription.optIn();
-                            }
-                            await syncOneSignalUserIdentity(OneSignal);
-                        } catch (e) {}
-                    });
-                }
-                const granted = ('Notification' in window && Notification.permission === 'granted') || Boolean(window.gqNotificationsEnabled);
-                updatePushBellButtonUI(granted);
-                closePushPermissionModal();
-                showInAppPushPopup(
-                    granted ? 'Notifiche Push Attivate!' : 'Avvisi In-App Attivi',
-                    granted
-                        ? 'Perfetto! Riceverai le notifiche push di GRUPPOQUAD direttamente su questo dispositivo.'
-                        : 'Popup avvisi attivi nell’app. Per le notifiche a schermo bloccato consenti le notifiche nelle impostazioni del browser.'
-                );
-            } catch (e) {
-                closePushPermissionModal();
-                triggerTestPushBanner();
-            }
-        }
-
         function requestPushNotificationsPermission() {
-            openPushPermissionModal();
-        }
-
-        function exportDatabaseXlsxAdmin() {
-            if (!isCurrentUserAdmin()) {
-                showToast('Solo l’Amministratore può scaricare il database XLSX.', true);
-                return;
+            if (window.OneSignalDeferred && window.oneSignalReady) {
+                window.OneSignalDeferred.push(async OneSignal => {
+                    try {
+                        await OneSignal.Notifications.requestPermission();
+                        await syncOneSignalUserIdentity(OneSignal);
+                        showToast('Preferenze notifiche aggiornate!');
+                    } catch (e) {
+                        showToast('Notifiche gestite dal browser.');
+                    }
+                });
+            } else {
+                showToast('Notifiche push attive per questa sessione.');
             }
-            if (typeof XLSX === 'undefined') {
-                showToast('Libreria Excel non caricata, uso esportazione JSON.', true);
-                exportCloudBackupJsonAdmin();
-                return;
-            }
-            repairPilotsGpsCoordinates(pilots);
-            const wb = XLSX.utils.book_new();
-
-            const pilotiRows = pilots.map(p => {
-                const v = getPilotActiveVehicle(p);
-                return {
-                    id: p.id || '',
-                    nome: p.firstName || '',
-                    cognome: p.lastName || '',
-                    email: p.email || '',
-                    password: String(p.pin || ''),
-                    whatsapp: p.phone || '',
-                    citta: p.city || '',
-                    stato: p.status || 'Pronto al Trail',
-                    mezzo: v.model || '',
-                    cilindrata: v.cc || 500,
-                    lat: Number(p.lat || 45.3541),
-                    lng: Number(p.lng || 10.7336),
-                    foto: v.photo || p.avatarPhoto || '',
-                    isAdmin: p.isAdmin ? 1 : 0,
-                    offerta: Number(p.offeredAmount || 0),
-                    garage_json: JSON.stringify(p.vehicles || [])
-                };
-            });
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pilotiRows), 'Piloti');
-
-            const mercRows = (listings.length ? listings : [{
-                id: '', proprietario_id: '', proprietario_nome: '', proprietario_email: '', titolo: '', categoria: '', stato: '', prezzo: '', trattabile: '', whatsapp: '', localita: '', descrizione: '', foto_json: '[]'
-            }]).map(item => {
-                if (!item.id && !item.title) return item;
-                const owner = pilots.find(p => p.id === item.sellerId) || {};
-                return {
-                    id: item.id || '',
-                    proprietario_id: item.sellerId || '',
-                    proprietario_nome: item.sellerName || owner.name || '',
-                    proprietario_email: owner.email || '',
-                    titolo: item.title || '',
-                    categoria: item.category || '',
-                    stato: item.status || 'Disponibile',
-                    prezzo: Number(item.price || 0),
-                    trattabile: item.negotiable ? 'SI' : 'NO',
-                    whatsapp: item.sellerPhone || '',
-                    localita: item.city || '',
-                    descrizione: item.description || '',
-                    foto_json: JSON.stringify(item.photos || [])
-                };
-            });
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mercRows), 'Mercatino');
-
-            const raduniRows = rides.map(r => ({
-                id: r.id || '',
-                titolo: r.title || '',
-                ritrovo: r.meeting || '',
-                difficolta: r.difficulty || '',
-                date_json: JSON.stringify(r.dateTimes || []),
-                note: r.notes || '',
-                locandina_url: r.attachment?.data || ''
-            }));
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(raduniRows), 'Raduni');
-
-            const radioRows = chatMessages.map(m => ({
-                id: m.id || '',
-                autore: m.senderName || '',
-                messaggio: m.text || '',
-                data_ora: new Date(m.timestamp || Date.now()).toISOString()
-            }));
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(radioRows), 'Radio');
-
-            const socialRows = socialLinks.map(s => ({
-                id: s.id || '',
-                piattaforma: s.name || '',
-                handle: s.handle || '',
-                url: s.url || '',
-                icona: s.icon || '',
-                colore: s.color || ''
-            }));
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(socialRows), 'Social');
-
-            const impRows = [
-                {
-                    chiave: 'APP_FULL_STATE_JSON',
-                    valore: JSON.stringify({
-                        pilots, deletedPilotIds, deletedRecordIds, listings, rides, chatMessages, socialLinks, proposedVideos, pinRecoveryRequests, qotwState, updatedAt: Date.now()
-                    })
-                },
-                { chiave: 'SOCIAL_LINKS_JSON', valore: JSON.stringify(socialLinks) },
-                { chiave: 'MERCATINO_JSON', valore: JSON.stringify(listings) }
-            ];
-            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(impRows), 'Impostazioni');
-
-            XLSX.writeFile(wb, `GRUPPO_QUAD_ATV_ITALIA_DATABASE_${new Date().toISOString().slice(0, 10)}.xlsx`);
-            showToast('Database Excel (.xlsx) aggiornato e scaricato!');
         }
 
         // ==================== GESTIONE UNIFICATA MODALI & TASTO ESC ====================
@@ -5898,8 +5569,6 @@
             'vehicle-modal': () => closeVehicleModal(),
             'listing-modal': () => closeListingModal(),
             'cloud-sync-modal': () => closeCloudSyncModal(),
-            'push-permission-modal': () => closePushPermissionModal(),
-            'push-permission-modal',
             'pwa-install-guide-modal': () => closeInstallGuideModal()
         };
 
