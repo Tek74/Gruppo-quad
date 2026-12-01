@@ -2220,38 +2220,38 @@
         async function uploadFileToGoogleDrive(dataUrl, fileName = `gq_${Date.now()}.jpg`) {
             if (!dataUrl || typeof dataUrl !== 'string') return '';
             if (!dataUrl.startsWith('data:')) return dataUrl;
-            try {
-                updateCloudIndicator('Caricamento Drive...', 'bg-amber-400');
-                const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
-                const resp = await fetch(baseUrl, {
-                    method: 'POST',
-                    redirect: 'follow',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'uploadMedia',
-                        fileName,
-                        dataUrl
-                    })
-                });
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const res = await resp.json();
-                if (res && res.ok && res.url) {
-                    updateCloudIndicator('Firebase Live', 'bg-emerald-400');
-                    return res.url;
-                }
-                throw new Error(res?.error || 'Upload Google Drive non riuscito');
-            } catch (err) {
-                console.warn('Google Drive upload warning:', err);
-                showToast('Errore caricamento file su Google Drive.', true);
-                return dataUrl;
+            updateCloudIndicator('Caricamento Drive...', 'bg-amber-400');
+            const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
+            const resp = await fetch(baseUrl, {
+                method: 'POST',
+                redirect: 'follow',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({
+                    action: 'uploadMedia',
+                    fileName,
+                    dataUrl
+                })
+            });
+            if (!resp.ok) throw new Error('Errore HTTP Google Drive: ' + resp.status);
+            const res = await resp.json();
+            if (res && res.ok && res.url) {
+                updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                return res.url;
             }
+            throw new Error(res?.error || 'Upload Google Drive non riuscito: file non salvato su Firebase per risparmiare banda.');
         }
 
         async function sanitizeMediaBeforeFirebaseSave(stateObj) {
             if (!stateObj || typeof stateObj !== 'object') return;
             for (const p of (Array.isArray(stateObj.pilots) ? stateObj.pilots : [])) {
-                if (p && typeof p.avatarPhoto === 'string' && p.avatarPhoto.startsWith('data:')) {
+                if (!p) continue;
+                if (typeof p.avatarPhoto === 'string' && p.avatarPhoto.startsWith('data:')) {
                     p.avatarPhoto = await uploadFileToGoogleDrive(p.avatarPhoto, `avatar_${p.id || 'pilot'}_${Date.now()}.jpg`);
+                    p.avatar = p.avatarPhoto;
+                }
+                if (typeof p.avatar === 'string' && p.avatar.startsWith('data:')) {
+                    p.avatar = await uploadFileToGoogleDrive(p.avatar, `avatar_${p.id || 'pilot'}_${Date.now()}.jpg`);
+                    if (!p.avatarPhoto) p.avatarPhoto = p.avatar;
                 }
                 for (const v of (Array.isArray(p?.vehicles) ? p.vehicles : [])) {
                     if (v && typeof v.photo === 'string' && v.photo.startsWith('data:')) {
@@ -2260,11 +2260,18 @@
                 }
             }
             for (const item of (Array.isArray(stateObj.listings) ? stateObj.listings : [])) {
-                if (item && Array.isArray(item.photos)) {
+                if (!item) continue;
+                if (typeof item.photo === 'string' && item.photo.startsWith('data:')) {
+                    item.photo = await uploadFileToGoogleDrive(item.photo, `market_${item.id || 'item'}_cover_${Date.now()}.jpg`);
+                }
+                if (Array.isArray(item.photos)) {
                     for (let i = 0; i < item.photos.length; i++) {
                         if (typeof item.photos[i] === 'string' && item.photos[i].startsWith('data:')) {
                             item.photos[i] = await uploadFileToGoogleDrive(item.photos[i], `market_${item.id || 'item'}_${i}_${Date.now()}.jpg`);
                         }
+                    }
+                    if (item.photos.length > 0 && (!item.photo || item.photo.startsWith('data:'))) {
+                        item.photo = item.photos[0];
                     }
                 }
             }
@@ -2278,6 +2285,20 @@
                     if (ride.attachment) ride.attachment.data = uploadedUrl;
                     if (ride.programFile) ride.programFile.data = uploadedUrl;
                 }
+                for (const legacyField of ['posterDataUrl', 'programDataUrl', 'programFileData', 'pdfDataUrl']) {
+                    if (typeof ride[legacyField] === 'string' && ride[legacyField].startsWith('data:')) {
+                        const isPdf = ride[legacyField].startsWith('data:application/pdf') || legacyField === 'pdfDataUrl';
+                        ride[legacyField] = await uploadFileToGoogleDrive(
+                            ride[legacyField],
+                            `uscita_${ride.id || 'ride'}_${legacyField}_${Date.now()}${isPdf ? '.pdf' : '.jpg'}`
+                        );
+                    }
+                }
+            }
+            // Controllo finale di sicurezza: impedisce qualsiasi stringa Base64 pesante su Firebase RTDB
+            const serializedCheck = JSON.stringify(stateObj);
+            if (serializedCheck.includes('data:image/') || serializedCheck.includes('data:application/pdf')) {
+                throw new Error('Rilevato file Base64 non caricato su Google Drive: salvataggio su Firebase bloccato per proteggere il piano free.');
             }
         }
 
@@ -2646,17 +2667,29 @@
         }
 
         // ==================== CARICAMENTO, SALVATAGGIO & CLOUD SYNC ====================
-        function mergeRecordsById(remoteItems, localItems, excludedIds = []) {
+        function mergeRecordsById(remoteItems, localItems, excludedIds = [], preferRemote = false) {
             const excluded = new Set((Array.isArray(excludedIds) ? excludedIds : []).map(String));
             const map = new Map();
-            (Array.isArray(remoteItems) ? remoteItems : []).forEach(item => {
+            const firstList = preferRemote ? localItems : remoteItems;
+            const secondList = preferRemote ? remoteItems : localItems;
+            (Array.isArray(firstList) ? firstList : []).forEach(item => {
                 if (item && item.id && !excluded.has(String(item.id))) {
                     map.set(String(item.id), item);
                 }
             });
-            (Array.isArray(localItems) ? localItems : []).forEach(item => {
+            (Array.isArray(secondList) ? secondList : []).forEach(item => {
                 if (item && item.id && !excluded.has(String(item.id))) {
-                    map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+                    const prev = map.get(String(item.id));
+                    if (!prev) {
+                        map.set(String(item.id), item);
+                    } else if (preferRemote) {
+                        // In lettura da Firebase i dati remoti hanno la precedenza sui dati locali vecchi
+                        map.set(String(item.id), { ...prev, ...item });
+                    } else {
+                        const prevTs = Number(prev.updatedAt || prev.createdAt || prev.timestamp || 0);
+                        const currTs = Number(item.updatedAt || item.createdAt || item.timestamp || 0);
+                        map.set(String(item.id), currTs >= prevTs ? { ...prev, ...item } : { ...item, ...prev });
+                    }
                 }
             });
             return Array.from(map.values());
@@ -2762,14 +2795,14 @@
             const remotePilots = Array.isArray(data.pilots) ? data.pilots : [];
             const basePilots = remotePilots.length > 0 ? remotePilots : pilots;
             pilots = normalizePilotsList(basePilots).filter(p => !deletedPilotIds.includes(String(p.id)));
-            listings = mergeRecordsById(data.listings, listings, deletedRecordIds);
-            rides = mergeRecordsById(data.rides, rides, deletedRecordIds);
-            chatMessages = mergeRecordsById(data.chatMessages, chatMessages, deletedRecordIds)
+            listings = mergeRecordsById(data.listings, listings, deletedRecordIds, true);
+            rides = mergeRecordsById(data.rides, rides, deletedRecordIds, true);
+            chatMessages = mergeRecordsById(data.chatMessages, chatMessages, deletedRecordIds, true)
                 .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
                 .slice(-500);
-            socialLinks = mergeRecordsById(data.socialLinks, socialLinks);
-            proposedVideos = mergeRecordsById(data.proposedVideos, proposedVideos, deletedRecordIds);
-            pinRecoveryRequests = mergeRecordsById(data.pinRecoveryRequests, pinRecoveryRequests, deletedRecordIds);
+            socialLinks = mergeRecordsById(data.socialLinks, socialLinks, [], true);
+            proposedVideos = mergeRecordsById(data.proposedVideos, proposedVideos, deletedRecordIds, true);
+            pinRecoveryRequests = mergeRecordsById(data.pinRecoveryRequests, pinRecoveryRequests, deletedRecordIds, true);
             if (data.qotwState && typeof data.qotwState === 'object') {
                 const remoteQ = data.qotwState;
                 const localQ = qotwState || {};
@@ -3515,6 +3548,7 @@
             const me = getCurrentPilot();
             if (!me) return;
             me.status = newStatus;
+            me.updatedAt = Date.now();
             saveState();
             renderDashboardData();
             showToast(`Stato aggiornato: ${newStatus}`);
@@ -4284,8 +4318,8 @@
             const clearBtn = document.getElementById('ride-clear-program-btn');
             if (!file) return;
             const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-            if (!allowed.includes(file.type) || (file.type === 'application/pdf' && file.size > 2.5 * 1024 * 1024)) {
-                showToast('Seleziona un JPG/PNG/WebP oppure un PDF valido (max 2,5 MB).', true);
+            if (!allowed.includes(file.type) || (file.type === 'application/pdf' && file.size > 10 * 1024 * 1024)) {
+                showToast('Seleziona un JPG/PNG/WebP oppure un PDF valido (max 10 MB su Google Drive).', true);
                 clearRideProgramInput();
                 return;
             }
@@ -4641,6 +4675,31 @@
             box.scrollTop = box.scrollHeight;
         }
 
+        async function syncChatMessagesRealtimePatch() {
+            try {
+                lastLocalMutationAt = Date.now();
+                const cleanMsgs = chatMessages
+                    .filter(m => m && !deletedRecordIds.includes(String(m.id)))
+                    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                    .slice(-500);
+                const resp = await fetch(FIREBASE_STATE_ENDPOINT, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chatMessages: cleanMsgs,
+                        deletedRecordIds,
+                        updatedAt: Date.now()
+                    })
+                });
+                if (!resp.ok) throw new Error('PATCH chat HTTP ' + resp.status);
+                lastCloudSyncAt = new Date();
+                updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+            } catch (err) {
+                console.warn('Chat realtime PATCH fallback:', err);
+                pushStateToCloud(false);
+            }
+        }
+
         function handleSendChat(event) {
             event.preventDefault();
             const me = getCurrentPilot();
@@ -4657,8 +4716,9 @@
             });
             lastLocalMutationAt = Date.now();
             input.value = '';
-            saveState();
+            saveState(false);
             renderChatMessages();
+            syncChatMessagesRealtimePatch();
             sendGroupPushNotification({
                 title: `Radio Squadra • ${me.name}`,
                 message: text.slice(0, 140),
@@ -5020,6 +5080,7 @@
             const photoVal = (document.getElementById('garage-avatar-url')?.value || '').trim();
             applyProfilePhotoToCurrentUser(photoVal, false);
 
+            me.updatedAt = Date.now();
             await geocodeHomeCity(false);
             saveState();
             refreshAllViews();
@@ -5512,15 +5573,7 @@
         }
 
         function openCloudSyncModal() {
-            if (!isCurrentUserAdmin()) {
-                showToast('Cloud Live attivo in invio automatico. Lo scaricamento completo è riservato esclusivamente all’Amministratore.', true);
-                return;
-            }
-            showConfirmModal(
-                'Cloud Live (Area Amministratore)',
-                `Stato attuale: ${cloudSyncStatus}. Vuoi sincronizzare subito i dati testuali da Firebase Realtime Database e i collegamenti Google Drive?`,
-                () => downloadCloudLiveForAdmin()
-            );
+            pullStateFromCloud(true, false);
         }
 
         function closeCloudSyncModal() {}
@@ -5846,12 +5899,16 @@
             if (typeof EventSource === 'undefined') return;
             try {
                 cloudEventSource = new EventSource(FIREBASE_STATE_ENDPOINT);
+                cloudEventSource.onopen = () => {
+                    updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                };
                 const handleStream = (e) => {
                     if (!e || !e.data || activeCloudSavesCount > 0 || isUserActivelyEditingForm()) return;
                     try {
                         const parsed = JSON.parse(e.data);
                         if (parsed && parsed.path === '/' && parsed.data && typeof parsed.data === 'object') {
-                            applyRemoteFirebaseState(parsed.data);
+                            const rawData = (parsed.data.state && typeof parsed.data.state === 'object') ? parsed.data.state : parsed.data;
+                            applyRemoteFirebaseState(rawData);
                             lastCloudSyncAt = new Date();
                             updateCloudIndicator('Firebase Live', 'bg-emerald-400');
                         } else if (parsed && parsed.path && parsed.data !== undefined) {
@@ -5873,16 +5930,24 @@
             connectFirebaseRealtimeStream();
             if (cloudAutoSyncTimer) clearTimeout(cloudAutoSyncTimer);
 
-            // Polling di sicurezza leggero in parallelo allo stream SSE in tempo reale
+            // Polling di sicurezza leggero solo se SSE EventSource non è aperto (risparmio dati Firebase Free)
             const scheduleNextSync = () => {
+                const sseOpen = cloudEventSource && cloudEventSource.readyState === 1;
                 const isRadioOpen = document.getElementById('tab-radio')?.classList.contains('hidden') === false;
-                const delayMs = isRadioOpen ? 5000 : 12000;
+                const delayMs = sseOpen ? 45000 : (isRadioOpen ? 4000 : 12000);
                 cloudAutoSyncTimer = setTimeout(async () => {
-                    await runSafeCloudPull();
+                    if (!sseOpen) {
+                        await runSafeCloudPull();
+                    }
                     scheduleNextSync();
                 }, delayMs);
             };
             scheduleNextSync();
+
+            window.addEventListener('pageshow', () => {
+                connectFirebaseRealtimeStream();
+                runSafeCloudPull();
+            });
 
             window.addEventListener('focus', () => {
                 runSafeCloudPull();
