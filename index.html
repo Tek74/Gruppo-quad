@@ -161,7 +161,7 @@
     <!-- Leaflet CSS & JS per Mappa Interattiva -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <!-- Connessione Database Cloud Google Sheets & Google Drive (Apps Script Web App) -->
+    <!-- Connessione Database Cloud Firebase Realtime Database (dati testuali & real-time) & Google Drive (media/allegati) -->
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -1090,7 +1090,7 @@
                         <i class="fa-solid fa-hand-holding-heart"></i>
                         <span class="hidden sm:inline">Offerta Libera</span>
                     </button>
-                    <button type="button" id="header-cloud-sync-btn" onclick="openCloudSyncModal()" class="px-3 py-2 rounded-xl bg-stone-800/90 hover:bg-stone-700 border border-stone-700 text-xs font-bold text-stone-200 flex items-center gap-1.5 transition cursor-pointer" title="Cloud Live (Scaricamento riservato all'Amministratore)">
+                    <button type="button" id="header-cloud-sync-btn" onclick="openCloudSyncModal()" class="px-3 py-2 rounded-xl bg-stone-800/90 hover:bg-stone-700 border border-stone-700 text-xs font-bold text-stone-200 flex items-center gap-1.5 transition cursor-pointer" title="Firebase Live & Google Drive (Scaricamento riservato all'Amministratore)">
                         <span class="cloud-status-dot w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                         <span class="cloud-status-label hidden lg:inline">Cloud Live</span>
                     </button>
@@ -2208,11 +2208,77 @@
             QOTW: 'gq_qotw_v5'
         };
 
+        const FIREBASE_RTDB_URL = "https://gruppo-quad-italia-default-rtdb.europe-west1.firebasedatabase.app";
+        const FIREBASE_STATE_ENDPOINT = `${FIREBASE_RTDB_URL}/gruppoquad_state.json`;
         const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzQKIO2xJCpWgK3EtrSHNxI4MTwfd54UdrFIoQxDy8Na6LrSeqVLVLwcn6_bG_b0vkqZQ/exec";
 
         function normalizeCloudBaseUrl(url) {
             if (!url || typeof url !== 'string') return GOOGLE_APPS_SCRIPT_URL;
             return url.trim().replace(/\/+$/, '');
+        }
+
+        async function uploadFileToGoogleDrive(dataUrl, fileName = `gq_${Date.now()}.jpg`) {
+            if (!dataUrl || typeof dataUrl !== 'string') return '';
+            if (!dataUrl.startsWith('data:')) return dataUrl;
+            try {
+                updateCloudIndicator('Caricamento Drive...', 'bg-amber-400');
+                const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
+                const resp = await fetch(baseUrl, {
+                    method: 'POST',
+                    redirect: 'follow',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        action: 'uploadMedia',
+                        fileName,
+                        dataUrl
+                    })
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const res = await resp.json();
+                if (res && res.ok && res.url) {
+                    updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                    return res.url;
+                }
+                throw new Error(res?.error || 'Upload Google Drive non riuscito');
+            } catch (err) {
+                console.warn('Google Drive upload warning:', err);
+                showToast('Errore caricamento file su Google Drive.', true);
+                return dataUrl;
+            }
+        }
+
+        async function sanitizeMediaBeforeFirebaseSave(stateObj) {
+            if (!stateObj || typeof stateObj !== 'object') return;
+            for (const p of (Array.isArray(stateObj.pilots) ? stateObj.pilots : [])) {
+                if (p && typeof p.avatarPhoto === 'string' && p.avatarPhoto.startsWith('data:')) {
+                    p.avatarPhoto = await uploadFileToGoogleDrive(p.avatarPhoto, `avatar_${p.id || 'pilot'}_${Date.now()}.jpg`);
+                }
+                for (const v of (Array.isArray(p?.vehicles) ? p.vehicles : [])) {
+                    if (v && typeof v.photo === 'string' && v.photo.startsWith('data:')) {
+                        v.photo = await uploadFileToGoogleDrive(v.photo, `quad_${p.id || 'pilot'}_${v.id || 'veh'}_${Date.now()}.jpg`);
+                    }
+                }
+            }
+            for (const item of (Array.isArray(stateObj.listings) ? stateObj.listings : [])) {
+                if (item && Array.isArray(item.photos)) {
+                    for (let i = 0; i < item.photos.length; i++) {
+                        if (typeof item.photos[i] === 'string' && item.photos[i].startsWith('data:')) {
+                            item.photos[i] = await uploadFileToGoogleDrive(item.photos[i], `market_${item.id || 'item'}_${i}_${Date.now()}.jpg`);
+                        }
+                    }
+                }
+            }
+            for (const ride of (Array.isArray(stateObj.rides) ? stateObj.rides : [])) {
+                if (!ride) continue;
+                const att = ride.attachment || ride.programFile;
+                if (att && typeof att.data === 'string' && att.data.startsWith('data:')) {
+                    const ext = att.type === 'application/pdf' ? '.pdf' : '.jpg';
+                    const uploadedUrl = await uploadFileToGoogleDrive(att.data, att.name || `uscita_${ride.id || 'ride'}_${Date.now()}${ext}`);
+                    att.data = uploadedUrl;
+                    if (ride.attachment) ride.attachment.data = uploadedUrl;
+                    if (ride.programFile) ride.programFile.data = uploadedUrl;
+                }
+            }
         }
 
         const DEFAULT_SOCIAL_LINKS = [
@@ -2689,89 +2755,79 @@
             return Array.from(byId.values());
         }
 
-        async function pullStateFromCloud(notify = false, isSystemBoot = false) {
-            // Evita di sovrascrivere lo stato locale mentre un salvataggio/cancellazione è ancora in corso
-            if (!notify && (activeCloudSavesCount > 0 || (Date.now() - lastLocalMutationAt) < 3500)) {
-                return;
+        function applyRemoteFirebaseState(data) {
+            if (!data || typeof data !== 'object') return;
+            deletedPilotIds = Array.from(new Set([...(Array.isArray(data.deletedPilotIds) ? data.deletedPilotIds : []), ...deletedPilotIds].map(String)));
+            deletedRecordIds = Array.from(new Set([...(Array.isArray(data.deletedRecordIds) ? data.deletedRecordIds : []), ...deletedRecordIds].map(String)));
+            const remotePilots = Array.isArray(data.pilots) ? data.pilots : [];
+            const basePilots = remotePilots.length > 0 ? remotePilots : pilots;
+            pilots = normalizePilotsList(basePilots).filter(p => !deletedPilotIds.includes(String(p.id)));
+            listings = mergeRecordsById(data.listings, listings, deletedRecordIds);
+            rides = mergeRecordsById(data.rides, rides, deletedRecordIds);
+            chatMessages = mergeRecordsById(data.chatMessages, chatMessages, deletedRecordIds)
+                .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                .slice(-500);
+            socialLinks = mergeRecordsById(data.socialLinks, socialLinks);
+            proposedVideos = mergeRecordsById(data.proposedVideos, proposedVideos, deletedRecordIds);
+            pinRecoveryRequests = mergeRecordsById(data.pinRecoveryRequests, pinRecoveryRequests, deletedRecordIds);
+            if (data.qotwState && typeof data.qotwState === 'object') {
+                const remoteQ = data.qotwState;
+                const localQ = qotwState || {};
+                const useRemoteQ = (Number(remoteQ.updatedAt) || 0) >= (Number(localQ.updatedAt) || 0);
+                const baseQ = useRemoteQ ? remoteQ : localQ;
+                const otherQ = useRemoteQ ? localQ : remoteQ;
+                const mergedHistory = Array.from(new Set([
+                    ...(Array.isArray(otherQ.history) ? otherQ.history : []),
+                    ...(Array.isArray(baseQ.history) ? baseQ.history : [])
+                ])).filter(id => pilots.some(p => p.id === id));
+                qotwState = {
+                    ...otherQ,
+                    ...baseQ,
+                    history: mergedHistory,
+                    likes: baseQ.weekKey === otherQ.weekKey
+                        ? { ...(otherQ.likes || {}), ...(baseQ.likes || {}) }
+                        : { ...(baseQ.likes || {}) }
+                };
             }
-            // Lo scaricamento da Cloud Live è consentito solo all'Amministratore (o in fase di inizializzazione interna protetta)
-            if (!isSystemBoot && !isCurrentUserAdmin()) {
-                if (notify) {
-                    showToast('Accesso negato: solo l’Amministratore può scaricare i dati da Cloud Live.', true);
-                }
+            const admin = pilots.find(p => (p.email || '').toLowerCase() === 'tecchionicola@gmail.com');
+            if (admin) admin.isAdmin = true;
+            saveState(false);
+            refreshAllViews();
+        }
+
+        async function pullStateFromCloud(notify = false, isSystemBoot = false) {
+            if (!notify && (activeCloudSavesCount > 0 || (Date.now() - lastLocalMutationAt) < 2500)) {
                 return;
             }
             const pullStartedAt = Date.now();
-            const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
             try {
-                updateCloudIndicator('Lettura Cloud...', 'bg-amber-400');
-                const separator = baseUrl.includes('?') ? '&' : '?';
-                const resp = await fetch(`${baseUrl}${separator}action=get&_t=${Date.now()}&_cb=${Math.random().toString(36).slice(2)}`, {
+                updateCloudIndicator('Lettura Firebase...', 'bg-amber-400');
+                const resp = await fetch(`${FIREBASE_STATE_ENDPOINT}?_t=${Date.now()}`, {
                     method: 'GET',
-                    redirect: 'follow',
                     cache: 'no-store'
                 });
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const rawJson = await resp.json();
-                if (rawJson && rawJson.ok === false) {
-                    throw new Error(rawJson.error || 'Errore risposta Google Sheets');
-                }
                 const data = (rawJson && typeof rawJson === 'object' && rawJson.state && typeof rawJson.state === 'object')
                     ? rawJson.state
                     : rawJson;
 
                 if (!notify && (activeCloudSavesCount > 0 || lastLocalMutationAt > pullStartedAt)) {
-                    updateCloudIndicator('Cloud Live', 'bg-emerald-400');
+                    updateCloudIndicator('Firebase Live', 'bg-emerald-400');
                     return;
                 }
                 if (data && typeof data === 'object' && (Array.isArray(data.pilots) || Array.isArray(data.listings) || Array.isArray(data.rides) || data.qotwState)) {
-                    // Il Cloud Google Sheets è la fonte principale: allinea esattamente PC e App telefono
-                    deletedPilotIds = Array.from(new Set([...(Array.isArray(data.deletedPilotIds) ? data.deletedPilotIds : []), ...deletedPilotIds].map(String)));
-                    deletedRecordIds = Array.from(new Set([...(Array.isArray(data.deletedRecordIds) ? data.deletedRecordIds : []), ...deletedRecordIds].map(String)));
-                    const remotePilots = Array.isArray(data.pilots) ? data.pilots : [];
-                    const basePilots = remotePilots.length > 0 ? remotePilots : pilots;
-                    pilots = normalizePilotsList(basePilots).filter(p => !deletedPilotIds.includes(String(p.id)));
-                    listings = mergeRecordsById(data.listings, listings, deletedRecordIds);
-                    rides = mergeRecordsById(data.rides, rides, deletedRecordIds);
-                    chatMessages = mergeRecordsById(data.chatMessages, chatMessages, deletedRecordIds)
-                        .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
-                        .slice(-500);
-                    socialLinks = mergeRecordsById(data.socialLinks, socialLinks);
-                    proposedVideos = mergeRecordsById(data.proposedVideos, proposedVideos, deletedRecordIds);
-                    pinRecoveryRequests = mergeRecordsById(data.pinRecoveryRequests, pinRecoveryRequests, deletedRecordIds);
-                    if (data.qotwState && typeof data.qotwState === 'object') {
-                        const remoteQ = data.qotwState;
-                        const localQ = qotwState || {};
-                        const useRemoteQ = (Number(remoteQ.updatedAt) || 0) >= (Number(localQ.updatedAt) || 0);
-                        const baseQ = useRemoteQ ? remoteQ : localQ;
-                        const otherQ = useRemoteQ ? localQ : remoteQ;
-                        const mergedHistory = Array.from(new Set([
-                            ...(Array.isArray(otherQ.history) ? otherQ.history : []),
-                            ...(Array.isArray(baseQ.history) ? baseQ.history : [])
-                        ])).filter(id => pilots.some(p => p.id === id));
-                        qotwState = {
-                            ...otherQ,
-                            ...baseQ,
-                            history: mergedHistory,
-                            likes: baseQ.weekKey === otherQ.weekKey
-                                ? { ...(otherQ.likes || {}), ...(baseQ.likes || {}) }
-                                : { ...(baseQ.likes || {}) }
-                        };
-                    }
-                    const admin = pilots.find(p => (p.email || '').toLowerCase() === 'tecchionicola@gmail.com');
-                    if (admin) admin.isAdmin = true;
-                    saveState(false);
-                    refreshAllViews();
-                    if (notify) showToast('Scaricamento da Google Sheets completato (Solo Admin).');
+                    applyRemoteFirebaseState(data);
+                    if (notify) showToast('Scaricamento da Firebase Realtime Database completato!');
                 } else if (notify) {
-                    showToast('Foglio Google Sheets vuoto o in inizializzazione: mantengo i dati locali.');
+                    showToast('Database Firebase vuoto o in inizializzazione: mantengo i dati locali.');
                 }
                 lastCloudSyncAt = new Date();
-                updateCloudIndicator('Cloud Live', 'bg-emerald-400');
+                updateCloudIndicator('Firebase Live', 'bg-emerald-400');
             } catch (err) {
-                console.warn('Google Sheets pull warning:', err);
+                console.warn('Firebase pull warning:', err);
                 updateCloudIndicator('Locale Offline', 'bg-amber-500');
-                if (notify) showToast('Impossibile raggiungere Google Sheets al momento.', true);
+                if (notify) showToast('Impossibile raggiungere Firebase al momento.', true);
             }
         }
 
@@ -2803,41 +2859,34 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `gruppoquad_cloud_live_${new Date().toISOString().slice(0, 10)}.json`;
+            a.download = `gruppoquad_firebase_live_${new Date().toISOString().slice(0, 10)}.json`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            showToast('File Cloud Live scaricato sul dispositivo dell’Amministratore.');
+            showToast('File Firebase Live scaricato sul dispositivo dell’Amministratore.');
         }
 
         async function pushStateToCloud(notify = false) {
             activeCloudSavesCount++;
             lastLocalMutationAt = Date.now();
-            // Serializza le scritture verso Google Sheets & Google Drive (Apps Script)
+            // Serializza: carica eventuali file pesanti su Google Drive (salvando solo l'URL) e sincronizza i testi su Firebase RTDB
             cloudPushQueue = cloudPushQueue.then(async () => {
-                const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
                 try {
                     if (!Array.isArray(pilots) || pilots.length === 0) {
                         throw new Error('Invio bloccato: elenco piloti vuoto.');
                     }
-                    updateCloudIndicator('Verifica Cloud...', 'bg-amber-400');
-                    const separator = baseUrl.includes('?') ? '&' : '?';
-                    const currentResp = await fetch(`${baseUrl}${separator}action=get&_t=${Date.now()}&_cb=${Math.random().toString(36).slice(2)}`, {
+                    updateCloudIndicator('Verifica Firebase...', 'bg-amber-400');
+                    const currentResp = await fetch(`${FIREBASE_STATE_ENDPOINT}?_t=${Date.now()}`, {
                         method: 'GET',
-                        redirect: 'follow',
                         cache: 'no-store'
                     });
-                    if (!currentResp.ok) throw new Error('Lettura prima del salvataggio fallita: HTTP ' + currentResp.status);
-                    const currentRaw = await currentResp.json() || {};
-                    if (currentRaw && currentRaw.ok === false) {
-                        throw new Error(currentRaw.error || 'Errore lettura Google Sheets prima del salvataggio');
-                    }
+                    if (!currentResp.ok) throw new Error('Lettura Firebase prima del salvataggio fallita: HTTP ' + currentResp.status);
+                    const currentRaw = (await currentResp.json()) || {};
                     const remote = (currentRaw && typeof currentRaw === 'object' && currentRaw.state && typeof currentRaw.state === 'object')
                         ? currentRaw.state
                         : currentRaw;
 
-                    // Recupera record eventualmente assenti sul dispositivo prima di inviare modifiche.
                     const mergedDeletedPilotIds = Array.from(new Set([...(Array.isArray(remote.deletedPilotIds) ? remote.deletedPilotIds : []), ...deletedPilotIds].map(String)));
                     const mergedDeletedRecordIds = Array.from(new Set([...(Array.isArray(remote.deletedRecordIds) ? remote.deletedRecordIds : []), ...deletedRecordIds].map(String)));
                     const mergedPilots = normalizePilotsList(mergeRecordsById(remote.pilots, pilots, mergedDeletedPilotIds));
@@ -2872,7 +2921,6 @@
                     };
 
                     const payload = {
-                        action: 'save',
                         pilots: mergedPilots,
                         deletedPilotIds: mergedDeletedPilotIds,
                         deletedRecordIds: mergedDeletedRecordIds,
@@ -2885,51 +2933,37 @@
                         qotwState: mergedQotw,
                         updatedAt: Date.now()
                     };
-                    // Usa text/plain;charset=utf-8 per evitare preflight CORS OPTIONS con Google Apps Script
-                    const resp = await fetch(baseUrl, {
-                        method: 'POST',
-                        redirect: 'follow',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+
+                    // Converte eventuali foto/PDF Base64 caricandoli su Google Drive e mantenendo solo il link nel JSON Firebase
+                    await sanitizeMediaBeforeFirebaseSave(payload);
+
+                    updateCloudIndicator('Salvataggio Firebase...', 'bg-amber-400');
+                    const resp = await fetch(FIREBASE_STATE_ENDPOINT, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(payload)
                     });
                     if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                    const saveRes = await resp.json().catch(() => null);
-                    if (saveRes && saveRes.ok === false) {
-                        throw new Error(saveRes.error || 'Errore salvataggio su Google Sheets');
-                    }
 
-                    // Se lo script ha convertito foto Base64 in link Google Drive, aggiorna subito lo stato locale
-                    const returnedState = (saveRes && saveRes.state && typeof saveRes.state === 'object') ? saveRes.state : null;
-                    if (returnedState) {
-                        pilots = normalizePilotsList(Array.isArray(returnedState.pilots) ? returnedState.pilots : mergedPilots).filter(p => !mergedDeletedPilotIds.includes(String(p.id)));
-                        listings = Array.isArray(returnedState.listings) ? returnedState.listings : mergedListings;
-                        rides = Array.isArray(returnedState.rides) ? returnedState.rides : mergedRides;
-                        chatMessages = Array.isArray(returnedState.chatMessages) ? returnedState.chatMessages : mergedChat;
-                        socialLinks = Array.isArray(returnedState.socialLinks) ? returnedState.socialLinks : mergedSocials;
-                        proposedVideos = Array.isArray(returnedState.proposedVideos) ? returnedState.proposedVideos : mergedVideos;
-                        pinRecoveryRequests = Array.isArray(returnedState.pinRecoveryRequests) ? returnedState.pinRecoveryRequests : mergedPinReqs;
-                        qotwState = returnedState.qotwState || mergedQotw;
-                    } else {
-                        pilots = mergedPilots;
-                        listings = mergedListings;
-                        rides = mergedRides;
-                        chatMessages = mergedChat;
-                        socialLinks = mergedSocials;
-                        proposedVideos = mergedVideos;
-                        pinRecoveryRequests = mergedPinReqs;
-                        qotwState = mergedQotw;
-                    }
+                    pilots = payload.pilots;
+                    listings = payload.listings;
+                    rides = payload.rides;
+                    chatMessages = payload.chatMessages;
+                    socialLinks = payload.socialLinks;
+                    proposedVideos = payload.proposedVideos;
+                    pinRecoveryRequests = payload.pinRecoveryRequests;
+                    qotwState = payload.qotwState;
                     deletedPilotIds = mergedDeletedPilotIds;
                     deletedRecordIds = mergedDeletedRecordIds;
                     chatMessages = chatMessages.filter(m => !deletedRecordIds.includes(String(m.id)));
                     saveState(false);
                     lastCloudSyncAt = new Date();
-                    updateCloudIndicator('Cloud Live', 'bg-emerald-400');
-                    if (notify) showToast('Sincronizzazione Google Sheets completata!');
+                    updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                    if (notify) showToast('Dati salvati su Firebase e file su Google Drive!');
                 } catch (err) {
-                    console.warn('Google Sheets push warning:', err);
+                    console.warn('Firebase push warning:', err);
                     updateCloudIndicator('Locale Offline', 'bg-amber-500');
-                    if (notify) showToast(err.message || 'Errore invio dati a Google Sheets.', true);
+                    if (notify) showToast(err.message || 'Errore invio dati a Firebase.', true);
                 } finally {
                     activeCloudSavesCount = Math.max(0, activeCloudSavesCount - 1);
                     lastLocalMutationAt = Date.now();
@@ -5484,7 +5518,7 @@
             }
             showConfirmModal(
                 'Cloud Live (Area Amministratore)',
-                `Stato attuale: ${cloudSyncStatus}. Vuoi scaricare subito tutti i dati, piloti e richieste recupero PIN dal database Cloud Live?`,
+                `Stato attuale: ${cloudSyncStatus}. Vuoi sincronizzare subito i dati testuali da Firebase Realtime Database e i collegamenti Google Drive?`,
                 () => downloadCloudLiveForAdmin()
             );
         }
@@ -5804,17 +5838,45 @@
             }
         }
 
-        function startContinuousCloudSync() {
+        function connectFirebaseRealtimeStream() {
             if (cloudEventSource) {
                 try { cloudEventSource.close(); } catch (e) {}
                 cloudEventSource = null;
             }
+            if (typeof EventSource === 'undefined') return;
+            try {
+                cloudEventSource = new EventSource(FIREBASE_STATE_ENDPOINT);
+                const handleStream = (e) => {
+                    if (!e || !e.data || activeCloudSavesCount > 0 || isUserActivelyEditingForm()) return;
+                    try {
+                        const parsed = JSON.parse(e.data);
+                        if (parsed && parsed.path === '/' && parsed.data && typeof parsed.data === 'object') {
+                            applyRemoteFirebaseState(parsed.data);
+                            lastCloudSyncAt = new Date();
+                            updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                        } else if (parsed && parsed.path && parsed.data !== undefined) {
+                            runSafeCloudPull();
+                        }
+                    } catch (err) {}
+                };
+                cloudEventSource.addEventListener('put', handleStream);
+                cloudEventSource.addEventListener('patch', handleStream);
+                cloudEventSource.onerror = () => {
+                    updateCloudIndicator('Riconnessione...', 'bg-amber-400');
+                };
+            } catch (err) {
+                console.warn('Firebase EventSource warning:', err);
+            }
+        }
+
+        function startContinuousCloudSync() {
+            connectFirebaseRealtimeStream();
             if (cloudAutoSyncTimer) clearTimeout(cloudAutoSyncTimer);
 
-            // Sincronizzazione continua adaptativa: ~2.5s con Radio aperta, ~4s nelle altre sezioni, senza sovrapposizioni
+            // Polling di sicurezza leggero in parallelo allo stream SSE in tempo reale
             const scheduleNextSync = () => {
                 const isRadioOpen = document.getElementById('tab-radio')?.classList.contains('hidden') === false;
-                const delayMs = isRadioOpen ? 2500 : 4000;
+                const delayMs = isRadioOpen ? 5000 : 12000;
                 cloudAutoSyncTimer = setTimeout(async () => {
                     await runSafeCloudPull();
                     scheduleNextSync();
@@ -5828,11 +5890,13 @@
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden) {
+                    connectFirebaseRealtimeStream();
                     runSafeCloudPull();
                 }
             });
 
             window.addEventListener('online', () => {
+                connectFirebaseRealtimeStream();
                 pushStateToCloud(false).then(() => runSafeCloudPull());
             });
         }
