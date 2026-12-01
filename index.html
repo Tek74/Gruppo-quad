@@ -2400,12 +2400,21 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
         }
 
         function getPilotActiveVehicle(pilot) {
-            if (!pilot || !Array.isArray(pilot.vehicles) || pilot.vehicles.length === 0) return null;
+            const fallbackVeh = {
+                id: 'veh_default',
+                type: 'Quad / ATV',
+                model: (pilot && pilot.quadModel) ? pilot.quadModel : 'Quad ATV',
+                cc: (pilot && pilot.cc) ? Number(pilot.cc) : 500,
+                tire: '0.45 Bar',
+                drive: '4x4',
+                photo: (pilot && pilot.avatarPhoto) ? pilot.avatarPhoto : ''
+            };
+            if (!pilot || !Array.isArray(pilot.vehicles) || pilot.vehicles.length === 0) return fallbackVeh;
             if (pilot.activeVehicleId) {
                 const found = pilot.vehicles.find(v => String(v.id) === String(pilot.activeVehicleId));
-                if (found) return found;
+                if (found) return { ...fallbackVeh, ...found };
             }
-            return pilot.vehicles[0];
+            return { ...fallbackVeh, ...pilot.vehicles[0] };
         }
 
         async function syncOneSignalUserIdentity(OneSignalInstance) {
@@ -2483,7 +2492,14 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
                 : [];
 
-            socialLinks = Array.isArray(storedSocials) ? storedSocials : [];
+            const defaultSocialLinks = [
+                { id: 'soc_yt', name: 'YouTube', handle: '@GRUPPOQUADATV', url: 'https://www.youtube.com/@GRUPPOQUADATV', icon: 'fa-brands fa-youtube', color: 'from-red-600 to-rose-700' },
+                { id: 'soc_ig', name: 'Instagram', handle: '@gruppoquadatvitalia', url: 'https://www.instagram.com/gruppoquadatvitalia/', icon: 'fa-brands fa-instagram', color: 'from-pink-600 to-amber-500' },
+                { id: 'soc_fb', name: 'Facebook', handle: 'Gruppo Quad ATV Italia', url: 'https://www.facebook.com/', icon: 'fa-brands fa-facebook-f', color: 'from-blue-600 to-indigo-700' },
+                { id: 'soc_tt', name: 'TikTok', handle: '@gruppoquadatvitalia', url: 'https://www.tiktok.com/', icon: 'fa-brands fa-tiktok', color: 'from-stone-700 to-neutral-900' },
+                { id: 'soc_tg', name: 'Telegram', handle: 'GRUPPOQUAD Chat', url: 'https://t.me/', icon: 'fa-brands fa-telegram', color: 'from-sky-500 to-blue-600' }
+            ];
+            socialLinks = (Array.isArray(storedSocials) && storedSocials.length > 0) ? storedSocials : defaultSocialLinks;
 
             proposedVideos = Array.isArray(storedVideos)
                 ? storedVideos.filter(v => v && !deletedRecordIds.includes(String(v.id)))
@@ -2862,7 +2878,6 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     if (notify) showToast(err.message || 'Errore sincronizzazione atomica.', true);
                 } finally {
                     activeCloudSavesCount = Math.max(0, activeCloudSavesCount - 1);
-                    lastLocalMutationAt = Date.now();
                 }
             }).catch(err => console.warn('Atomic queue error:', err));
             return cloudPushQueue;
@@ -2971,7 +2986,6 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     if (notify) showToast(err.message || 'Errore invio dati a Firebase.', true);
                 } finally {
                     activeCloudSavesCount = Math.max(0, activeCloudSavesCount - 1);
-                    lastLocalMutationAt = Date.now();
                 }
             }).catch(err => console.warn('Cloud queue error:', err));
             return cloudPushQueue;
@@ -4675,31 +4689,6 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             box.scrollTop = box.scrollHeight;
         }
 
-        async function syncChatMessagesRealtimePatch() {
-            try {
-                lastLocalMutationAt = Date.now();
-                const cleanMsgs = chatMessages
-                    .filter(m => m && !deletedRecordIds.includes(String(m.id)))
-                    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
-                    .slice(-500);
-                const resp = await fetch(FIREBASE_STATE_ENDPOINT, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        chatMessages: cleanMsgs,
-                        deletedRecordIds,
-                        updatedAt: Date.now()
-                    })
-                });
-                if (!resp.ok) throw new Error('PATCH chat HTTP ' + resp.status);
-                lastCloudSyncAt = new Date();
-                updateCloudIndicator('Firebase Live', 'bg-emerald-400');
-            } catch (err) {
-                console.warn('Chat realtime PATCH fallback:', err);
-                pushStateToCloud(false);
-            }
-        }
-
         function handleSendChat(event) {
             event.preventDefault();
             const me = getCurrentPilot();
@@ -4880,12 +4869,12 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
         }
 
         async function handleVehiclePhotoUpload(event) {
-            const file = event.target?.files?.[0];
+            const file = event?.target?.files?.[0];
             if (!file) return;
             const dataUrl = await compressImageFileToDataUrl(file, 900, 0.82);
             document.getElementById('vehicle-photo-url').value = dataUrl;
             previewVehiclePhotoUrl(dataUrl);
-            event.target.value = '';
+            if (event?.target) event.target.value = '';
         }
 
         function handleSaveVehicle(event) {
@@ -5444,7 +5433,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             if (inp) inp.value = dataUrl;
             previewAdminPilotPhotoUrl(dataUrl);
             syncAdminFormToJson();
-            event.target.value = '';
+            if (event?.target) event.target.value = '';
         }
 
         function clearAdminPilotPhoto() {
@@ -5486,7 +5475,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             document.getElementById('admin-pin-target-id').value = target.id;
             document.getElementById('admin-pin-target-name').textContent = target.name;
             document.getElementById('admin-pin-target-email').textContent = target.email;
-            document.getElementById('admin-pin-new-input').value = target.pin || '';
+            document.getElementById('admin-pin-new-input').value = '';
             const modal = document.getElementById('admin-edit-pin-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
