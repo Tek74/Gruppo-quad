@@ -2234,7 +2234,25 @@
             likes: {},
             reviews: {}
         };
+window.activeCloudSavesCount = window.activeCloudSavesCount || 0;
+var activeCloudSavesCount = window.activeCloudSavesCount;
 
+window.lastLocalMutationAt = window.lastLocalMutationAt || 0;
+var lastLocalMutationAt = window.lastLocalMutationAt;
+
+window.cloudPushQueue = window.cloudPushQueue || Promise.resolve();
+var cloudPushQueue = window.cloudPushQueue;
+
+window.lastCloudSyncAt = window.lastCloudSyncAt || null;
+var lastCloudSyncAt = window.lastCloudSyncAt;
+
+window.cloudSyncStatus = window.cloudSyncStatus || 'Firebase Live';
+var cloudSyncStatus = window.cloudSyncStatus;
+
+var quadMapInstance = window.quadMapInstance || null;
+var homeMapInstance = window.homeMapInstance || null;
+var homeMarkerInstance = window.homeMarkerInstance || null;
+var pendingRideAttachment = window.pendingRideAttachment || null;
         function escapeHtml(str) {
             if (str === null || str === undefined) return '';
             return String(str)
