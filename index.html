@@ -2484,6 +2484,8 @@
         let lastCloudSyncAt = null;
         let pendingRideAttachment = null;
         let cloudPushQueue = Promise.resolve();
+        let activeCloudSavesCount = 0;
+        let lastLocalMutationAt = 0;
         let deletedPilotIds = [];
         let deletedRecordIds = [];
 
@@ -2578,13 +2580,18 @@
         }
 
         // ==================== CARICAMENTO, SALVATAGGIO & CLOUD SYNC ====================
-        function mergeRecordsById(remoteItems, localItems) {
+        function mergeRecordsById(remoteItems, localItems, excludedIds = []) {
+            const excluded = new Set((Array.isArray(excludedIds) ? excludedIds : []).map(String));
             const map = new Map();
             (Array.isArray(remoteItems) ? remoteItems : []).forEach(item => {
-                if (item && item.id) map.set(String(item.id), item);
+                if (item && item.id && !excluded.has(String(item.id))) {
+                    map.set(String(item.id), item);
+                }
             });
             (Array.isArray(localItems) ? localItems : []).forEach(item => {
-                if (item && item.id) map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+                if (item && item.id && !excluded.has(String(item.id))) {
+                    map.set(String(item.id), { ...(map.get(String(item.id)) || {}), ...item });
+                }
             });
             return Array.from(map.values());
         }
@@ -2683,6 +2690,10 @@
         }
 
         async function pullStateFromCloud(notify = false, isSystemBoot = false) {
+            // Evita di sovrascrivere lo stato locale mentre un salvataggio/cancellazione è ancora in corso
+            if (!notify && (activeCloudSavesCount > 0 || (Date.now() - lastLocalMutationAt) < 3500)) {
+                return;
+            }
             // Lo scaricamento da Cloud Live è consentito solo all'Amministratore (o in fase di inizializzazione interna protetta)
             if (!isSystemBoot && !isCurrentUserAdmin()) {
                 if (notify) {
@@ -2690,6 +2701,7 @@
                 }
                 return;
             }
+            const pullStartedAt = Date.now();
             const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
             try {
                 updateCloudIndicator('Lettura Cloud...', 'bg-amber-400');
@@ -2708,19 +2720,25 @@
                     ? rawJson.state
                     : rawJson;
 
+                if (!notify && (activeCloudSavesCount > 0 || lastLocalMutationAt > pullStartedAt)) {
+                    updateCloudIndicator('Cloud Live', 'bg-emerald-400');
+                    return;
+                }
                 if (data && typeof data === 'object' && (Array.isArray(data.pilots) || Array.isArray(data.listings) || Array.isArray(data.rides) || data.qotwState)) {
                     // Il Cloud Google Sheets è la fonte principale: allinea esattamente PC e App telefono
-                    deletedPilotIds = Array.from(new Set([...(Array.isArray(data.deletedPilotIds) ? data.deletedPilotIds : []), ...deletedPilotIds]));
-                    deletedRecordIds = Array.from(new Set([...(Array.isArray(data.deletedRecordIds) ? data.deletedRecordIds : []), ...deletedRecordIds]));
+                    deletedPilotIds = Array.from(new Set([...(Array.isArray(data.deletedPilotIds) ? data.deletedPilotIds : []), ...deletedPilotIds].map(String)));
+                    deletedRecordIds = Array.from(new Set([...(Array.isArray(data.deletedRecordIds) ? data.deletedRecordIds : []), ...deletedRecordIds].map(String)));
                     const remotePilots = Array.isArray(data.pilots) ? data.pilots : [];
                     const basePilots = remotePilots.length > 0 ? remotePilots : pilots;
                     pilots = normalizePilotsList(basePilots).filter(p => !deletedPilotIds.includes(String(p.id)));
-                    listings = mergeRecordsById(data.listings, listings).filter(item => !deletedRecordIds.includes(String(item.id)));
-                    rides = mergeRecordsById(data.rides, rides).filter(item => !deletedRecordIds.includes(String(item.id)));
-                    chatMessages = mergeRecordsById(data.chatMessages, chatMessages).filter(item => !deletedRecordIds.includes(String(item.id))).slice(-500);
+                    listings = mergeRecordsById(data.listings, listings, deletedRecordIds);
+                    rides = mergeRecordsById(data.rides, rides, deletedRecordIds);
+                    chatMessages = mergeRecordsById(data.chatMessages, chatMessages, deletedRecordIds)
+                        .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                        .slice(-500);
                     socialLinks = mergeRecordsById(data.socialLinks, socialLinks);
-                    proposedVideos = mergeRecordsById(data.proposedVideos, proposedVideos).filter(item => !deletedRecordIds.includes(String(item.id)));
-                    pinRecoveryRequests = mergeRecordsById(data.pinRecoveryRequests, pinRecoveryRequests).filter(item => !deletedRecordIds.includes(String(item.id)));
+                    proposedVideos = mergeRecordsById(data.proposedVideos, proposedVideos, deletedRecordIds);
+                    pinRecoveryRequests = mergeRecordsById(data.pinRecoveryRequests, pinRecoveryRequests, deletedRecordIds);
                     if (data.qotwState && typeof data.qotwState === 'object') {
                         const remoteQ = data.qotwState;
                         const localQ = qotwState || {};
@@ -2794,6 +2812,8 @@
         }
 
         async function pushStateToCloud(notify = false) {
+            activeCloudSavesCount++;
+            lastLocalMutationAt = Date.now();
             // Serializza le scritture verso Google Sheets & Google Drive (Apps Script)
             cloudPushQueue = cloudPushQueue.then(async () => {
                 const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
@@ -2818,15 +2838,17 @@
                         : currentRaw;
 
                     // Recupera record eventualmente assenti sul dispositivo prima di inviare modifiche.
-                    const mergedDeletedPilotIds = Array.from(new Set([...(Array.isArray(remote.deletedPilotIds) ? remote.deletedPilotIds : []), ...deletedPilotIds]));
-                    const mergedDeletedRecordIds = Array.from(new Set([...(Array.isArray(remote.deletedRecordIds) ? remote.deletedRecordIds : []), ...deletedRecordIds]));
-                    const mergedPilots = normalizePilotsList(mergeRecordsById(remote.pilots, pilots)).filter(p => !mergedDeletedPilotIds.includes(String(p.id)));
-                    const mergedListings = mergeRecordsById(remote.listings, listings).filter(item => !mergedDeletedRecordIds.includes(String(item.id)));
-                    const mergedRides = mergeRecordsById(remote.rides, rides).filter(item => !mergedDeletedRecordIds.includes(String(item.id)));
-                    const mergedChat = mergeRecordsById(remote.chatMessages, chatMessages).filter(item => !mergedDeletedRecordIds.includes(String(item.id))).slice(-500);
+                    const mergedDeletedPilotIds = Array.from(new Set([...(Array.isArray(remote.deletedPilotIds) ? remote.deletedPilotIds : []), ...deletedPilotIds].map(String)));
+                    const mergedDeletedRecordIds = Array.from(new Set([...(Array.isArray(remote.deletedRecordIds) ? remote.deletedRecordIds : []), ...deletedRecordIds].map(String)));
+                    const mergedPilots = normalizePilotsList(mergeRecordsById(remote.pilots, pilots, mergedDeletedPilotIds));
+                    const mergedListings = mergeRecordsById(remote.listings, listings, mergedDeletedRecordIds);
+                    const mergedRides = mergeRecordsById(remote.rides, rides, mergedDeletedRecordIds);
+                    const mergedChat = mergeRecordsById(remote.chatMessages, chatMessages, mergedDeletedRecordIds)
+                        .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                        .slice(-500);
                     const mergedSocials = mergeRecordsById(remote.socialLinks, socialLinks);
-                    const mergedVideos = mergeRecordsById(remote.proposedVideos, proposedVideos).filter(item => !mergedDeletedRecordIds.includes(String(item.id)));
-                    const mergedPinReqs = mergeRecordsById(remote.pinRecoveryRequests, pinRecoveryRequests).filter(item => !mergedDeletedRecordIds.includes(String(item.id)));
+                    const mergedVideos = mergeRecordsById(remote.proposedVideos, proposedVideos, mergedDeletedRecordIds);
+                    const mergedPinReqs = mergeRecordsById(remote.pinRecoveryRequests, pinRecoveryRequests, mergedDeletedRecordIds);
                     if (mergedPilots.length < (Array.isArray(remote.pilots) ? remote.pilots.length : 0)) {
                         throw new Error('Protezione attiva: il numero di piloti risulterebbe ridotto. Nessun dato inviato.');
                     }
@@ -2899,6 +2921,7 @@
                     }
                     deletedPilotIds = mergedDeletedPilotIds;
                     deletedRecordIds = mergedDeletedRecordIds;
+                    chatMessages = chatMessages.filter(m => !deletedRecordIds.includes(String(m.id)));
                     saveState(false);
                     lastCloudSyncAt = new Date();
                     updateCloudIndicator('Cloud Live', 'bg-emerald-400');
@@ -2907,6 +2930,9 @@
                     console.warn('Google Sheets push warning:', err);
                     updateCloudIndicator('Locale Offline', 'bg-amber-500');
                     if (notify) showToast(err.message || 'Errore invio dati a Google Sheets.', true);
+                } finally {
+                    activeCloudSavesCount = Math.max(0, activeCloudSavesCount - 1);
+                    lastLocalMutationAt = Date.now();
                 }
             }).catch(err => console.warn('Cloud queue error:', err));
             return cloudPushQueue;
@@ -4517,7 +4543,8 @@
         // ==================== RADIO SQUADRA (CHAT) ====================
         function deleteChatMessage(msgId) {
             const me = getCurrentPilot();
-            const msg = chatMessages.find(m => m.id === msgId);
+            const targetId = String(msgId);
+            const msg = chatMessages.find(m => String(m.id) === targetId);
             if (!me || !msg) return;
             if (!isCurrentUserAdmin() && msg.senderId !== me.id) {
                 showToast('Solo l’Amministratore può cancellare i messaggi del gruppo radio.', true);
@@ -4527,8 +4554,9 @@
                 'Cancella Messaggio Radio',
                 `Vuoi cancellare questo messaggio di ${msg.senderName}?`,
                 () => {
-                    deletedRecordIds = Array.from(new Set([...deletedRecordIds, String(msgId)]));
-                    chatMessages = chatMessages.filter(m => m.id !== msgId);
+                    lastLocalMutationAt = Date.now();
+                    deletedRecordIds = Array.from(new Set([...deletedRecordIds.map(String), targetId]));
+                    chatMessages = chatMessages.filter(m => String(m.id) !== targetId);
                     saveState();
                     renderChatMessages();
                     showToast('Messaggio radio eliminato.');
@@ -4543,12 +4571,15 @@
             if (me) document.getElementById('chat-sender-badge').textContent = me.name;
             if (!box) return;
 
-            if (!chatMessages.length) {
+            const excluded = new Set(deletedRecordIds.map(String));
+            const visibleMessages = chatMessages.filter(m => m && !excluded.has(String(m.id)));
+
+            if (!visibleMessages.length) {
                 box.innerHTML = `<div class="text-center py-8 text-xs text-stone-500">Nessun messaggio nella Radio Squadra.</div>`;
                 return;
             }
 
-            box.innerHTML = chatMessages.map(m => {
+            box.innerHTML = visibleMessages.map(m => {
                 const isMine = me && m.senderId === me.id;
                 const canDelete = Boolean(isAdmin || isMine);
                 const timeStr = new Date(m.timestamp || Date.now()).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
@@ -4590,6 +4621,7 @@
                 text,
                 timestamp: Date.now()
             });
+            lastLocalMutationAt = Date.now();
             input.value = '';
             saveState();
             renderChatMessages();
@@ -5760,34 +5792,48 @@
             });
         }
 
+        let isCloudPullInFlight = false;
+
+        async function runSafeCloudPull() {
+            if (isCloudPullInFlight || document.hidden || isUserActivelyEditingForm()) return;
+            isCloudPullInFlight = true;
+            try {
+                await pullStateFromCloud(false, true);
+            } finally {
+                isCloudPullInFlight = false;
+            }
+        }
+
         function startContinuousCloudSync() {
             if (cloudEventSource) {
                 try { cloudEventSource.close(); } catch (e) {}
                 cloudEventSource = null;
             }
-            if (cloudAutoSyncTimer) clearInterval(cloudAutoSyncTimer);
+            if (cloudAutoSyncTimer) clearTimeout(cloudAutoSyncTimer);
 
-            // Polling real-time verso Google Sheets ogni 10 secondi con bypass automatico della cache browser
-            cloudAutoSyncTimer = setInterval(() => {
-                if (!document.hidden && !isUserActivelyEditingForm()) {
-                    pullStateFromCloud(false, true);
-                }
-            }, 10000);
+            // Sincronizzazione continua adaptativa: ~2.5s con Radio aperta, ~4s nelle altre sezioni, senza sovrapposizioni
+            const scheduleNextSync = () => {
+                const isRadioOpen = document.getElementById('tab-radio')?.classList.contains('hidden') === false;
+                const delayMs = isRadioOpen ? 2500 : 4000;
+                cloudAutoSyncTimer = setTimeout(async () => {
+                    await runSafeCloudPull();
+                    scheduleNextSync();
+                }, delayMs);
+            };
+            scheduleNextSync();
 
             window.addEventListener('focus', () => {
-                if (!isUserActivelyEditingForm()) {
-                    pullStateFromCloud(false, true);
-                }
+                runSafeCloudPull();
             });
 
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden && !isUserActivelyEditingForm()) {
-                    pullStateFromCloud(false, true);
+                if (!document.hidden) {
+                    runSafeCloudPull();
                 }
             });
 
             window.addEventListener('online', () => {
-                pushStateToCloud(false).then(() => pullStateFromCloud(false, true));
+                pushStateToCloud(false).then(() => runSafeCloudPull());
             });
         }
 
