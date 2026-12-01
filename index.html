@@ -2528,95 +2528,205 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             return url.trim().replace(/\/+$/, '');
         }
 
-        async function uploadFileToGoogleDrive(dataUrl, fileName = `gq_${Date.now()}.jpg`) {
+        async function uploadFileToGoogleDrive(dataUrl, fileName = `gq_${Date.now()}.jpg`, maxRetries = 2) {
             if (!dataUrl || typeof dataUrl !== 'string') return '';
             if (!dataUrl.startsWith('data:')) return dataUrl;
-            updateCloudIndicator('Caricamento Drive...', 'bg-amber-400');
             const baseUrl = normalizeCloudBaseUrl(GOOGLE_APPS_SCRIPT_URL);
-            const resp = await fetch(baseUrl, {
-                method: 'POST',
-                redirect: 'follow',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({
-                    action: 'uploadMedia',
-                    fileName,
-                    dataUrl
-                })
-            });
-            if (!resp.ok) throw new Error('Errore HTTP Google Drive: ' + resp.status);
-            const res = await resp.json();
-            if (res && res.ok && res.url) {
-                updateCloudIndicator('Firebase Live', 'bg-emerald-400');
-                return res.url;
+            let lastErr = null;
+
+            for (let attempt = 1; attempt <= maxRetries; attempt++) {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const timeoutId = controller ? setTimeout(() => controller.abort(), 25000) : null;
+                try {
+                    updateCloudIndicator(
+                        attempt > 1 ? `Retry Drive (${attempt}/${maxRetries})...` : 'Caricamento Drive...',
+                        'bg-amber-400'
+                    );
+                    const resp = await fetch(baseUrl, {
+                        method: 'POST',
+                        redirect: 'follow',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({
+                            action: 'uploadMedia',
+                            fileName,
+                            dataUrl
+                        }),
+                        signal: controller ? controller.signal : undefined
+                    });
+                    if (timeoutId) clearTimeout(timeoutId);
+                    if (!resp.ok) {
+                        throw new Error('Errore HTTP Google Drive: ' + resp.status);
+                    }
+                    const rawText = await resp.text();
+                    let res = null;
+                    try {
+                        res = JSON.parse(rawText);
+                    } catch (parseErr) {
+                        throw new Error('Risposta Google Apps Script non valida (verifica permessi web app).');
+                    }
+                    if (res && res.ok && res.url) {
+                        updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                        return res.url;
+                    }
+                    throw new Error(res?.error || 'Upload Google Drive non riuscito.');
+                } catch (err) {
+                    if (timeoutId) clearTimeout(timeoutId);
+                    lastErr = err?.name === 'AbortError'
+                        ? new Error('Timeout upload su Google Drive (25s).')
+                        : err;
+                    if (attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, 900 * attempt));
+                    }
+                }
             }
-            throw new Error(res?.error || 'Upload Google Drive non riuscito: file non salvato su Firebase per risparmiare banda.');
+            throw lastErr || new Error('Upload Google Drive non riuscito.');
         }
 
-        async function sanitizeSingleRecordMedia(record, prefix = 'media') {
-            if (!record || typeof record !== 'object') return record;
+        function stripInlineBase64FromRecord(record) {
+            if (!record || typeof record !== 'object') return false;
+            let stripped = false;
+            const isInlineDataUrl = (v) => typeof v === 'string' && v.startsWith('data:');
+
+            if (isInlineDataUrl(record.avatarPhoto)) { record.avatarPhoto = ''; stripped = true; }
+            if (isInlineDataUrl(record.avatar)) { record.avatar = ''; stripped = true; }
+            if (Array.isArray(record.vehicles)) {
+                record.vehicles.forEach(v => {
+                    if (v && isInlineDataUrl(v.photo)) { v.photo = ''; stripped = true; }
+                });
+            }
+            if (isInlineDataUrl(record.photo)) { record.photo = ''; stripped = true; }
+            if (Array.isArray(record.photos)) {
+                const filtered = record.photos.filter(p => !isInlineDataUrl(p));
+                if (filtered.length !== record.photos.length) {
+                    record.photos = filtered;
+                    stripped = true;
+                }
+                if (!record.photo && record.photos.length > 0) {
+                    record.photo = record.photos[0];
+                }
+            }
+            if (record.attachment && isInlineDataUrl(record.attachment.data)) {
+                delete record.attachment;
+                stripped = true;
+            }
+            if (record.programFile && isInlineDataUrl(record.programFile.data)) {
+                delete record.programFile;
+                stripped = true;
+            }
+            for (const legacyField of ['posterDataUrl', 'programDataUrl', 'programFileData', 'pdfDataUrl']) {
+                if (isInlineDataUrl(record[legacyField])) {
+                    delete record[legacyField];
+                    stripped = true;
+                }
+            }
+            return stripped;
+        }
+
+        async function sanitizeSingleRecordMedia(record, prefix = 'media', options = {}) {
+            if (!record || typeof record !== 'object') return { record, failedUploads: 0, errors: [] };
+            const { allowTextFallbackOnMediaError = true } = options;
+            const uploadErrors = [];
+
+            const tryUploadOrDrop = async (dataUrl, fileName, fallbackUrl = '') => {
+                try {
+                    return await uploadFileToGoogleDrive(dataUrl, fileName);
+                } catch (err) {
+                    uploadErrors.push(err?.message || 'Errore upload Drive');
+                    if (!allowTextFallbackOnMediaError) throw err;
+                    return fallbackUrl;
+                }
+            };
+
             if (typeof record.avatarPhoto === 'string' && record.avatarPhoto.startsWith('data:')) {
-                record.avatarPhoto = await uploadFileToGoogleDrive(record.avatarPhoto, `avatar_${record.id || prefix}_${Date.now()}.jpg`);
-                record.avatar = record.avatarPhoto;
+                const prevAvatar = (typeof record.avatar === 'string' && !record.avatar.startsWith('data:')) ? record.avatar : '';
+                const uploaded = await tryUploadOrDrop(record.avatarPhoto, `avatar_${record.id || prefix}_${Date.now()}.jpg`, prevAvatar);
+                record.avatarPhoto = uploaded;
+                record.avatar = uploaded;
             }
             if (typeof record.avatar === 'string' && record.avatar.startsWith('data:')) {
-                record.avatar = await uploadFileToGoogleDrive(record.avatar, `avatar_${record.id || prefix}_${Date.now()}.jpg`);
-                if (!record.avatarPhoto) record.avatarPhoto = record.avatar;
+                const prevAvatarPhoto = (typeof record.avatarPhoto === 'string' && !record.avatarPhoto.startsWith('data:')) ? record.avatarPhoto : '';
+                const uploaded = await tryUploadOrDrop(record.avatar, `avatar_${record.id || prefix}_${Date.now()}.jpg`, prevAvatarPhoto);
+                record.avatar = uploaded;
+                if (!record.avatarPhoto) record.avatarPhoto = uploaded;
             }
             if (Array.isArray(record.vehicles)) {
                 for (const v of record.vehicles) {
                     if (v && typeof v.photo === 'string' && v.photo.startsWith('data:')) {
-                        v.photo = await uploadFileToGoogleDrive(v.photo, `quad_${record.id || prefix}_${v.id || 'veh'}_${Date.now()}.jpg`);
+                        v.photo = await tryUploadOrDrop(v.photo, `quad_${record.id || prefix}_${v.id || 'veh'}_${Date.now()}.jpg`, '');
                     }
                 }
             }
             if (typeof record.photo === 'string' && record.photo.startsWith('data:')) {
-                record.photo = await uploadFileToGoogleDrive(record.photo, `market_${record.id || prefix}_cover_${Date.now()}.jpg`);
+                record.photo = await tryUploadOrDrop(record.photo, `market_${record.id || prefix}_cover_${Date.now()}.jpg`, '');
             }
             if (Array.isArray(record.photos)) {
+                const cleanPhotos = [];
                 for (let i = 0; i < record.photos.length; i++) {
-                    if (typeof record.photos[i] === 'string' && record.photos[i].startsWith('data:')) {
-                        record.photos[i] = await uploadFileToGoogleDrive(record.photos[i], `market_${record.id || prefix}_${i}_${Date.now()}.jpg`);
+                    const item = record.photos[i];
+                    if (typeof item === 'string' && item.startsWith('data:')) {
+                        const uploaded = await tryUploadOrDrop(item, `market_${record.id || prefix}_${i}_${Date.now()}.jpg`, '');
+                        if (uploaded) cleanPhotos.push(uploaded);
+                    } else if (typeof item === 'string' && item.trim()) {
+                        cleanPhotos.push(item);
                     }
                 }
+                record.photos = cleanPhotos;
                 if (record.photos.length > 0 && (!record.photo || record.photo.startsWith('data:'))) {
                     record.photo = record.photos[0];
+                } else if (record.photo && record.photo.startsWith('data:')) {
+                    record.photo = '';
                 }
             }
             const att = record.attachment || record.programFile;
             if (att && typeof att.data === 'string' && att.data.startsWith('data:')) {
                 const ext = att.type === 'application/pdf' ? '.pdf' : '.jpg';
-                const uploadedUrl = await uploadFileToGoogleDrive(att.data, att.name || `uscita_${record.id || prefix}_${Date.now()}${ext}`);
-                att.data = uploadedUrl;
-                if (record.attachment) record.attachment.data = uploadedUrl;
-                if (record.programFile) record.programFile.data = uploadedUrl;
+                const uploadedUrl = await tryUploadOrDrop(att.data, att.name || `uscita_${record.id || prefix}_${Date.now()}${ext}`, '');
+                if (uploadedUrl) {
+                    att.data = uploadedUrl;
+                    if (record.attachment) record.attachment.data = uploadedUrl;
+                    if (record.programFile) record.programFile.data = uploadedUrl;
+                } else {
+                    delete record.attachment;
+                    delete record.programFile;
+                }
             }
             for (const legacyField of ['posterDataUrl', 'programDataUrl', 'programFileData', 'pdfDataUrl']) {
                 if (typeof record[legacyField] === 'string' && record[legacyField].startsWith('data:')) {
                     const isPdf = record[legacyField].startsWith('data:application/pdf') || legacyField === 'pdfDataUrl';
-                    record[legacyField] = await uploadFileToGoogleDrive(
+                    const uploadedUrl = await tryUploadOrDrop(
                         record[legacyField],
-                        `uscita_${record.id || prefix}_${legacyField}_${Date.now()}${isPdf ? '.pdf' : '.jpg'}`
+                        `uscita_${record.id || prefix}_${legacyField}_${Date.now()}${isPdf ? '.pdf' : '.jpg'}`,
+                        ''
                     );
+                    if (uploadedUrl) record[legacyField] = uploadedUrl;
+                    else delete record[legacyField];
                 }
             }
-            const serializedCheck = JSON.stringify(record);
-            if (serializedCheck.includes('data:image/') || serializedCheck.includes('data:application/pdf')) {
-                throw new Error('File Base64 non caricato su Google Drive: salvataggio bloccato.');
-            }
-            return record;
+
+            // Garanzia finale: nessun payload Base64 resta mai nel JSON destinato a Firebase
+            stripInlineBase64FromRecord(record);
+            return { record, failedUploads: uploadErrors.length, errors: uploadErrors };
         }
 
-        async function sanitizeMediaBeforeFirebaseSave(stateObj) {
-            if (!stateObj || typeof stateObj !== 'object') return;
+        async function sanitizeMediaBeforeFirebaseSave(stateObj, options = {}) {
+            const summary = { failedUploads: 0, errors: [] };
+            if (!stateObj || typeof stateObj !== 'object') return summary;
             for (const p of (Array.isArray(stateObj.pilots) ? stateObj.pilots : [])) {
-                await sanitizeSingleRecordMedia(p, 'pilot');
+                const res = await sanitizeSingleRecordMedia(p, 'pilot', options);
+                summary.failedUploads += res.failedUploads;
+                summary.errors.push(...res.errors);
             }
             for (const item of (Array.isArray(stateObj.listings) ? stateObj.listings : [])) {
-                await sanitizeSingleRecordMedia(item, 'listing');
+                const res = await sanitizeSingleRecordMedia(item, 'listing', options);
+                summary.failedUploads += res.failedUploads;
+                summary.errors.push(...res.errors);
             }
             for (const ride of (Array.isArray(stateObj.rides) ? stateObj.rides : [])) {
-                await sanitizeSingleRecordMedia(ride, 'ride');
+                const res = await sanitizeSingleRecordMedia(ride, 'ride', options);
+                summary.failedUploads += res.failedUploads;
+                summary.errors.push(...res.errors);
             }
+            return summary;
         }
 
         function saveState(pushToCloud = true, atomicOps = null) {
@@ -2833,6 +2943,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     updateCloudIndicator('Sync Atomico...', 'bg-amber-400');
                     const patchMap = { updatedAt: Date.now() };
                     const deletePaths = [];
+                    let atomicMediaWarnings = 0;
 
                     for (const op of operations) {
                         if (!op || !op.path) continue;
@@ -2844,7 +2955,22 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                             if (val && typeof val === 'object' && !Array.isArray(val)) {
                                 val = JSON.parse(JSON.stringify(val));
                                 if (!val.updatedAt) val.updatedAt = Date.now();
-                                await sanitizeSingleRecordMedia(val, cleanPath.replace(/\//g, '_'));
+                                const mediaRes = await sanitizeSingleRecordMedia(val, cleanPath.replace(/\//g, '_'), { allowTextFallbackOnMediaError: true });
+                                if (mediaRes.failedUploads > 0) {
+                                    atomicMediaWarnings += mediaRes.failedUploads;
+                                }
+                                // Riallinea subito anche l'oggetto in memoria locale con l'URL Drive o senza Base64 residuo
+                                const [colName, recId] = cleanPath.split('/');
+                                if (recId && colName === 'pilots') {
+                                    const idx = pilots.findIndex(x => String(x.id) === String(recId));
+                                    if (idx >= 0) pilots[idx] = { ...pilots[idx], ...val };
+                                } else if (recId && colName === 'listings') {
+                                    const idx = listings.findIndex(x => String(x.id) === String(recId));
+                                    if (idx >= 0) listings[idx] = { ...listings[idx], ...val };
+                                } else if (recId && colName === 'rides') {
+                                    const idx = rides.findIndex(x => String(x.id) === String(recId));
+                                    if (idx >= 0) rides[idx] = { ...rides[idx], ...val };
+                                }
                             }
                             patchMap[cleanPath] = val;
                         }
@@ -2869,9 +2995,14 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     }
 
                     saveState(false);
+                    refreshAllViews();
                     lastCloudSyncAt = new Date();
                     updateCloudIndicator('Firebase Live', 'bg-emerald-400');
-                    if (notify) showToast('Modifica sincronizzata su Firebase Live!');
+                    if (atomicMediaWarnings > 0) {
+                        showToast('Dati testuali salvati su Firebase, ma ' + atomicMediaWarnings + ' file/foto non sono stati caricati su Google Drive.', true);
+                    } else if (notify) {
+                        showToast('Modifica sincronizzata su Firebase Live!');
+                    }
                 } catch (err) {
                     console.warn('Atomic cloud sync warning:', err);
                     updateCloudIndicator('Locale Offline', 'bg-amber-500');
@@ -2942,7 +3073,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                         listings: mergedListings,
                         rides: mergedRides
                     };
-                    await sanitizeMediaBeforeFirebaseSave(mediaContainer);
+                    const mediaSummary = await sanitizeMediaBeforeFirebaseSave(mediaContainer, { allowTextFallbackOnMediaError: true });
 
                     const patchPayload = {
                         pilots: arrayToFirebaseMap(mediaContainer.pilots),
@@ -2977,9 +3108,14 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     deletedPilotIds = mergedDeletedPilotIds;
                     deletedRecordIds = mergedDeletedRecordIds;
                     saveState(false);
+                    refreshAllViews();
                     lastCloudSyncAt = new Date();
                     updateCloudIndicator('Firebase Live', 'bg-emerald-400');
-                    if (notify) showToast('Dati salvati su Firebase e file su Google Drive!');
+                    if (mediaSummary.failedUploads > 0) {
+                        showToast('Dati testuali salvati su Firebase, ma ' + mediaSummary.failedUploads + ' file/foto non sono stati caricati su Google Drive.', true);
+                    } else if (notify) {
+                        showToast('Dati salvati su Firebase e file su Google Drive!');
+                    }
                 } catch (err) {
                     console.warn('Firebase push warning:', err);
                     updateCloudIndicator('Locale Offline', 'bg-amber-500');
