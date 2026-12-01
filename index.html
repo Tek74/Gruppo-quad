@@ -2216,6 +2216,279 @@
         const FIREBASE_STATE_ENDPOINT = `${FIREBASE_RTDB_URL}/gruppoquad_state.json`;
         const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzTbq6Ia3qCLZhQC-2Gf7NuTB_FthVTKt-uQpiODRWVDtBLVk1jfvyVP2BSuNkj-EFSyg/exec";
 
+        // ==================== VARIABILI DI STATO & HELPER MANCANTI ====================
+        let pilots = [];
+        let currentPilotId = null;
+        let listings = [];
+        let rides = [];
+        let chatMessages = [];
+        let socialLinks = [];
+        let proposedVideos = [];
+        let pinRecoveryRequests = [];
+        let deletedPilotIds = [];
+        let deletedRecordIds = [];
+        let qotwState = {
+            pilotId: null,
+            currentPilotId: null,
+            history: [],
+            likes: {},
+            reviews: {}
+        };
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message, isError = false) {
+            const container = document.getElementById('toast-container');
+            if (!container) {
+                if (isError) console.error(message);
+                else console.log(message);
+                return;
+            }
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto max-w-sm w-full px-4 py-3 rounded-xl border shadow-2xl text-xs sm:text-sm font-semibold flex items-center gap-2.5 transition-all duration-300 ${
+                isError
+                    ? 'bg-red-950/95 border-red-700 text-red-100'
+                    : 'bg-mud-800/95 border-quad-500/50 text-white'
+            }`;
+            toast.innerHTML = `
+                <i class="fa-solid ${isError ? 'fa-triangle-exclamation text-red-400' : 'fa-circle-check text-quad-400'} shrink-0"></i>
+                <span class="break-words">${escapeHtml(message)}</span>
+            `;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        function showConfirmModal(title, message, onConfirm, confirmLabel = 'Conferma') {
+            const modal = document.getElementById('confirm-modal');
+            const titleEl = document.getElementById('confirm-title');
+            const msgEl = document.getElementById('confirm-message');
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            if (!modal || !okBtn || !cancelBtn) {
+                if (window.confirm(`${title}\n\n${message}`)) {
+                    if (typeof onConfirm === 'function') onConfirm();
+                }
+                return;
+            }
+
+            if (titleEl) titleEl.textContent = title || 'Conferma operazione';
+            if (msgEl) msgEl.textContent = message || 'Sei sicuro di voler procedere?';
+            okBtn.textContent = confirmLabel || 'Conferma';
+
+            const newOkBtn = okBtn.cloneNode(true);
+            const newCancelBtn = cancelBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+            cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+
+            const hideConfirm = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            newCancelBtn.addEventListener('click', hideConfirm);
+            newOkBtn.addEventListener('click', () => {
+                hideConfirm();
+                if (typeof onConfirm === 'function') onConfirm();
+            });
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function mergeRecordsById(remoteArr, localArr, deletedIds = [], preferLocalOnTie = false) {
+            const deletedSet = new Set((Array.isArray(deletedIds) ? deletedIds : []).map(x => String(x)));
+            const mergedMap = new Map();
+
+            const putItem = (item, isRemote) => {
+                if (!item || typeof item !== 'object' || item.id === undefined || item.id === null) return;
+                const id = String(item.id).trim();
+                if (!id || deletedSet.has(id)) return;
+
+                const normalized = { ...item, id };
+                if (!mergedMap.has(id)) {
+                    mergedMap.set(id, normalized);
+                    return;
+                }
+
+                const existing = mergedMap.get(id);
+                const prevTs = Number(existing.updatedAt || existing.timestamp || existing.createdAt || 0);
+                const currTs = Number(normalized.updatedAt || normalized.timestamp || normalized.createdAt || 0);
+
+                if (currTs > prevTs) {
+                    mergedMap.set(id, { ...existing, ...normalized, id });
+                } else if (currTs < prevTs) {
+                    mergedMap.set(id, { ...normalized, ...existing, id });
+                } else if (preferLocalOnTie && !isRemote) {
+                    mergedMap.set(id, { ...existing, ...normalized, id });
+                } else if (!preferLocalOnTie && isRemote) {
+                    mergedMap.set(id, { ...existing, ...normalized, id });
+                }
+            };
+
+            (Array.isArray(localArr) ? localArr : []).forEach(item => putItem(item, false));
+            (Array.isArray(remoteArr) ? remoteArr : []).forEach(item => putItem(item, true));
+
+            return Array.from(mergedMap.values());
+        }
+
+        function formatPhoneForWhatsApp(phone) {
+            if (!phone) return '';
+            let digits = String(phone).replace(/[^0-9]/g, '');
+            if (!digits) return '';
+            if (digits.startsWith('00')) digits = digits.slice(2);
+            if (digits.length >= 9 && digits.length <= 10 && !digits.startsWith('39')) {
+                digits = '39' + digits;
+            }
+            return digits;
+        }
+
+        function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+            const aLat = Number(lat1);
+            const aLon = Number(lon1);
+            const bLat = Number(lat2);
+            const bLon = Number(lon2);
+            if (![aLat, aLon, bLat, bLon].every(Number.isFinite)) return null;
+            if (aLat === 0 && aLon === 0) return null;
+            if (bLat === 0 && bLon === 0) return null;
+
+            const toRad = deg => (deg * Math.PI) / 180;
+            const R = 6371;
+            const dLat = toRad(bLat - aLat);
+            const dLon = toRad(bLon - aLon);
+            const h =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+            return Number((R * c).toFixed(1));
+        }
+
+        function getCurrentPilot() {
+            if (!currentPilotId || !Array.isArray(pilots)) return null;
+            return pilots.find(p => String(p.id) === String(currentPilotId)) || null;
+        }
+
+        function getPilotActiveVehicle(pilot) {
+            if (!pilot || !Array.isArray(pilot.vehicles) || pilot.vehicles.length === 0) return null;
+            if (pilot.activeVehicleId) {
+                const found = pilot.vehicles.find(v => String(v.id) === String(pilot.activeVehicleId));
+                if (found) return found;
+            }
+            return pilot.vehicles[0];
+        }
+
+        async function syncOneSignalUserIdentity(OneSignalInstance) {
+            try {
+                const os = OneSignalInstance || window.OneSignal;
+                if (!os) return;
+                const me = getCurrentPilot();
+                if (me && me.email && typeof os.login === 'function') {
+                    await os.login(String(me.email).trim().toLowerCase());
+                }
+                if (me && os.User && typeof os.User.addTags === 'function') {
+                    await os.User.addTags({
+                        pilot_id: String(me.id || ''),
+                        pilot_name: String(me.name || ''),
+                        is_admin: isCurrentUserAdmin() ? 'true' : 'false'
+                    });
+                }
+            } catch (err) {
+                console.warn('syncOneSignalUserIdentity warning:', err);
+            }
+        }
+
+        function isIosBrowser() {
+            const ua = navigator.userAgent || navigator.vendor || window.opera || '';
+            return /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+        }
+
+        function isStandalonePwa() {
+            return (
+                (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+                Boolean(window.navigator.standalone)
+            );
+        }
+
+        function loadInitialState() {
+            const parseJsonSafe = (raw, fallback) => {
+                if (!raw) return fallback;
+                try {
+                    const parsed = JSON.parse(raw);
+                    return parsed !== null && parsed !== undefined ? parsed : fallback;
+                } catch (_) {
+                    return fallback;
+                }
+            };
+
+            const storedPilots = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.PILOTS), []);
+            const storedListings = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.LISTINGS), []);
+            const storedRides = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.RIDES), []);
+            const storedChat = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.CHAT), []);
+            const storedSocials = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.SOCIALS), []);
+            const storedVideos = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.VIDEOS), []);
+            const storedPinReqs = parseJsonSafe(localStorage.getItem('gq_pin_recovery_reqs_v1'), []);
+            const storedDelPilots = parseJsonSafe(localStorage.getItem('gq_deleted_pilot_ids_v1'), []);
+            const storedDelRecords = parseJsonSafe(localStorage.getItem('gq_deleted_record_ids_v1'), []);
+            const storedQotw = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.QOTW), null);
+            const storedCurrentId = localStorage.getItem(STORAGE_KEYS.CURRENT_ID);
+
+            deletedPilotIds = Array.isArray(storedDelPilots) ? storedDelPilots.map(String) : [];
+            deletedRecordIds = Array.isArray(storedDelRecords) ? storedDelRecords.map(String) : [];
+
+            pilots = normalizePilotsList(Array.isArray(storedPilots) ? storedPilots : [])
+                .filter(p => !deletedPilotIds.includes(String(p.id)));
+
+            listings = Array.isArray(storedListings)
+                ? storedListings.filter(item => item && !deletedRecordIds.includes(String(item.id)))
+                : [];
+
+            rides = Array.isArray(storedRides)
+                ? storedRides.filter(r => r && !deletedRecordIds.includes(String(r.id)))
+                : [];
+
+            chatMessages = Array.isArray(storedChat)
+                ? storedChat
+                    .filter(m => m && !deletedRecordIds.includes(String(m.id)))
+                    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                : [];
+
+            socialLinks = Array.isArray(storedSocials) ? storedSocials : [];
+
+            proposedVideos = Array.isArray(storedVideos)
+                ? storedVideos.filter(v => v && !deletedRecordIds.includes(String(v.id)))
+                : [];
+
+            pinRecoveryRequests = Array.isArray(storedPinReqs)
+                ? storedPinReqs.filter(req => req && !deletedRecordIds.includes(String(req.id)))
+                : [];
+
+            if (storedQotw && typeof storedQotw === 'object') {
+                qotwState = {
+                    pilotId: storedQotw.pilotId ?? storedQotw.currentPilotId ?? null,
+                    currentPilotId: storedQotw.currentPilotId ?? storedQotw.pilotId ?? null,
+                    history: Array.isArray(storedQotw.history) ? storedQotw.history : [],
+                    likes: (storedQotw.likes && typeof storedQotw.likes === 'object') ? storedQotw.likes : {},
+                    reviews: (storedQotw.reviews && typeof storedQotw.reviews === 'object') ? storedQotw.reviews : {}
+                };
+            }
+
+            currentPilotId = storedCurrentId ? String(storedCurrentId) : null;
+        }
+
+
         function normalizeCloudBaseUrl(url) {
             if (!url || typeof url !== 'string') return GOOGLE_APPS_SCRIPT_URL;
             return url.trim().replace(/\/+$/, '');
