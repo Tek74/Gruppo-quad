@@ -204,6 +204,90 @@
         }
     </script>
     <style>
+<script>
+// CONFIGURAZIONE GITHUB CLOUD SYNC
+const GH_CONFIG = {
+  owner: 'Tek74',
+  repo: 'Gruppo-quad',
+  path: 'database.json',
+  token: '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' // Incolla qui il tuo github_pat_...
+};
+
+// 1. PRELEVA I DATI DA GITHUB ALL'AVVIO
+async function caricaDaGitHub() {
+  try {
+    // Aggiunge ?t=timestamp per evitare la cache del telefono
+    const url = `https://githubusercontent.com{GH_CONFIG.owner}/${GH_CONFIG.repo}/main/${GH_CONFIG.path}?t=${Date.now()}`;
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const datiCloud = await res.json();
+    
+    // Aggiorna la memoria locale dell'app con i dati del file JSON su GitHub
+    if (datiCloud && Object.keys(datiCloud).length > 0) {
+      for (const chiave in datiCloud) {
+        localStorage.setItem(chiave, typeof datiCloud[chiave] === 'string' ? datiCloud[chiave] : JSON.stringify(datiCloud[chiave]));
+      }
+      console.log("Dati sincronizzati da GitHub!");
+    }
+  } catch (err) {
+    console.error("Errore lettura GitHub:", err);
+  }
+}
+
+// 2. SALVA I DATI SU GITHUB OGNI VOLTA CHE MODIFICHI QUALCOSA
+async function salvaSuGitHub() {
+  try {
+    const apiUrl = `https://github.com{GH_CONFIG.owner}/${GH_CONFIG.repo}/contents/${GH_CONFIG.path}`;
+    
+    // Recupera lo SHA attuale del file (obbligatorio per sovrascriverlo su GitHub)
+    const getRes = await fetch(apiUrl, {
+      headers: { 'Authorization': `Bearer ${GH_CONFIG.token}` }
+    });
+    const fileData = await getRes.json();
+    const sha = fileData.sha;
+
+    // Raccoglie tutti i dati salvati nell'app (localStorage)
+    const tuttiIDati = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      tuttiIDati[k] = localStorage.getItem(k);
+    }
+
+    // Codifica in Base64 supportando anche caratteri accentati ed emoji
+    const jsonString = JSON.stringify(tuttiIDati, null, 2);
+    const contentBase64 = btoa(unescape(encodeURIComponent(jsonString)));
+
+    // Invia il file aggiornato a GitHub
+    const putRes = await fetch(apiUrl, {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${GH_CONFIG.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        message: 'Aggiornamento dati app GRUPPOQUAD',
+        content: contentBase64,
+        sha: sha
+      })
+    });
+
+    if (putRes.ok) {
+      console.log("Salvato con successo su GitHub!");
+    } else {
+      console.error("Errore salvataggio GitHub:", await putRes.text());
+    }
+  } catch (err) {
+    console.error("Errore connessione GitHub:", err);
+  }
+}
+
+// Avvia il caricamento all'apertura della pagina
+window.addEventListener('DOMContentLoaded', caricaDaGitHub);
+</script>
+
+
+
+         
         body {
             font-family: 'Inter', sans-serif;
             background-color: #0c0a09;
