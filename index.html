@@ -2996,15 +2996,48 @@
             showToast('Nuova password salvata con successo!');
         }
 
+        function sendGroupPushNotification(payload) {
+            try {
+                if (typeof PUSH_BACKEND_URL === 'string' && PUSH_BACKEND_URL.startsWith('http')) {
+                    fetch(PUSH_BACKEND_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            title: payload?.title || 'GRUPPOQUAD',
+                            message: payload?.message || '',
+                            url: payload?.url || window.location.href
+                        })
+                    }).catch(() => {});
+                }
+            } catch (e) {}
+        }
+
+        function autoPromptPushNotificationsOnLogin() {
+            if (!window.OneSignalDeferred) return;
+            setTimeout(() => {
+                window.OneSignalDeferred.push(async OneSignal => {
+                    try {
+                        await syncOneSignalUserIdentity(OneSignal);
+                        const optedIn = Boolean(OneSignal.User?.PushSubscription?.optedIn);
+                        const nativePerm = (typeof Notification !== 'undefined') ? Notification.permission : 'default';
+                        if (!optedIn && nativePerm !== 'denied') {
+                            await OneSignal.Notifications.requestPermission();
+                            await syncOneSignalUserIdentity(OneSignal);
+                        }
+                    } catch (e) {
+                        console.warn('Auto prompt push:', e);
+                    }
+                });
+            }, 1200);
+        }
+
         function enterAppShell() {
             const me = getCurrentPilot();
             if (!me) return;
             document.getElementById('login-screen').classList.add('hidden');
             document.getElementById('app-shell').classList.remove('hidden');
             refreshAllViews();
-            if (window.OneSignalDeferred && window.oneSignalReady) {
-                window.OneSignalDeferred.push(os => syncOneSignalUserIdentity(os));
-            }
+            autoPromptPushNotificationsOnLogin();
         }
 
         function requestLogout() {
@@ -3515,6 +3548,11 @@
             closeProposeVideoModal();
             renderCommunityVideoBoard();
             showToast('Video pubblicato nella bacheca community!');
+            sendGroupPushNotification({
+                title: `Nuovo Video Community • ${me?.name || 'Pilota'}`,
+                message: `${title} (${category})`,
+                url: window.location.href
+            });
         }
 
         function deleteProposedVideo(vidId) {
@@ -4066,6 +4104,14 @@
             closeListingModal();
             renderMarketplace();
             renderDashboardData();
+            if (!editId) {
+                const priceLabel = price > 0 ? `€ ${price}` : 'Prezzo su richiesta';
+                sendGroupPushNotification({
+                    title: `Nuovo Annuncio Mercatino • ${priceLabel}`,
+                    message: `${title} (${category}) da ${targetSellerName}`,
+                    url: window.location.href
+                });
+            }
         }
 
         // ==================== USCITE & RADUNI ====================
@@ -4335,19 +4381,11 @@
             renderRidesList();
             showToast('Nuova uscita pubblicata e notificata al gruppo!');
 
-            try {
-                if (typeof PUSH_BACKEND_URL === 'string' && PUSH_BACKEND_URL.startsWith('http')) {
-                    fetch(PUSH_BACKEND_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            title: `Nuova Uscita: ${title}`,
-                            message: `Organizzata da ${me.name} • Ritrovo: ${meeting}`,
-                            url: window.location.href
-                        })
-                    }).catch(() => {});
-                }
-            } catch (e) {}
+            sendGroupPushNotification({
+                title: `Nuova Uscita: ${title}`,
+                message: `Organizzata da ${me.name} • Ritrovo: ${meeting}`,
+                url: window.location.href
+            });
         }
 
         function toggleRideParticipation(rideId) {
@@ -4436,8 +4474,17 @@
                                 </p>
                                 <div class="flex flex-wrap gap-1.5">${participantsChipsHtml}</div>
                             </div>
-                            ${r.attachment?.data && r.attachment.type?.startsWith('image/') ? `<button type="button" class="block w-full text-left" onclick="openRideImageLightbox('${r.attachment.data}')"><img src="${r.attachment.data}" alt="Locandina ${escapeHtml(r.title)}" class="w-full max-h-56 object-contain rounded-xl border border-stone-700 bg-black"><span class="block text-[10px] text-emerald-400 mt-1">Apri anteprima</span></button>` : ''}
-                            ${r.attachment?.data && r.attachment.type === 'application/pdf' ? `<a href="${r.attachment.data}" download="${escapeHtml(r.attachment.name || 'programma.pdf')}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2"><i class="fa-solid fa-file-pdf"></i>${escapeHtml(r.attachment.name || 'Apri PDF')}</a>` : ''}
+                            ${(() => {
+                                const att = r.attachment || r.programFile;
+                                if (!att || !att.data) return '';
+                                if (att.type?.startsWith('image/')) {
+                                    return `<button type="button" class="block w-full text-left" onclick="openRideImageLightbox('${att.data}', '${escapeHtml(r.title)}')"><img src="${att.data}" alt="Locandina ${escapeHtml(r.title)}" class="w-full max-h-56 object-contain rounded-xl border border-stone-700 bg-black"><span class="block text-[10px] text-emerald-400 mt-1">Apri anteprima</span></button>`;
+                                }
+                                if (att.type === 'application/pdf') {
+                                    return `<a href="${att.data}" download="${escapeHtml(att.name || 'programma.pdf')}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2"><i class="fa-solid fa-file-pdf"></i>${escapeHtml(att.name || 'Apri PDF')}</a>`;
+                                }
+                                return '';
+                            })()}
                         </div>
                         <div class="pt-3 border-t border-stone-800 flex flex-wrap items-center justify-between gap-2">
                             <span class="text-[11px] text-stone-400">Organizzatore: <strong class="text-white">${escapeHtml(organizerDisplay)}</strong></span>
@@ -4546,19 +4593,11 @@
             input.value = '';
             saveState();
             renderChatMessages();
-            try {
-                if (typeof PUSH_BACKEND_URL === 'string' && PUSH_BACKEND_URL.startsWith('http')) {
-                    fetch(PUSH_BACKEND_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            title: `Radio Squadra • ${me.name}`,
-                            message: text.slice(0, 140),
-                            url: window.location.href
-                        })
-                    }).catch(() => {});
-                }
-            } catch (e) {}
+            sendGroupPushNotification({
+                title: `Radio Squadra • ${me.name}`,
+                message: text.slice(0, 140),
+                url: window.location.href
+            });
         }
 
         // ==================== PROFILO, GARAGE MULTI-MEZZO & ADMIN ====================
@@ -4986,6 +5025,11 @@
             closeNewPilotModal();
             enterAppShell();
             showToast(`Benvenuto nella squadra, ${firstName}!`);
+            sendGroupPushNotification({
+                title: `Nuovo Pilota in Squadra: ${firstName} ${lastName}!`,
+                message: `${quad} (${cc}cc)${city ? ' • ' + city : ''}`,
+                url: window.location.href
+            });
 
             if (city) {
                 fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(city + ', Italia')}`)
