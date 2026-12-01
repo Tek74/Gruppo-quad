@@ -2921,16 +2921,31 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 proposedVideos,
                 qotwState
             };
-            const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `gruppoquad_firebase_live_${new Date().toISOString().slice(0, 10)}.json`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-            showToast('File Firebase Live scaricato sul dispositivo dell’Amministratore.');
+            // Prepara il JSON e avvia il download senza revocare subito l'URL Blob:
+            // revocarlo immediatamente dopo click() può impedire a Chrome/Android
+            // di completare il salvataggio del file.
+            try {
+                const jsonText = JSON.stringify(exportObj, null, 2);
+                const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const dateStamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+
+                a.href = url;
+                a.download = `gruppoquad_backup_${dateStamp}.json`;
+                a.style.display = 'none';
+                a.setAttribute('aria-hidden', 'true');
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+
+                // Lascia al browser il tempo di leggere il Blob e salvare il file.
+                window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+                showToast('Download del backup JSON avviato. Controlla la cartella Download del browser.');
+            } catch (error) {
+                console.error('Errore esportazione backup JSON:', error);
+                showToast('Errore durante la creazione del backup JSON. Riprova e controlla la console.', true);
+            }
         }
 
         // Salvataggio atomico tramite PATCH/DELETE su singoli rami Firebase (evita sovrascritture globali)
