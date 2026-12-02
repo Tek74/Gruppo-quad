@@ -3315,47 +3315,48 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
         }
 
         async function sendGroupPushNotification(payload) {
-            try {
-                if (typeof PUSH_BACKEND_URL !== 'string' || !PUSH_BACKEND_URL.startsWith('http')) return;
-                const reqBody = {
-                    app_id: ONESIGNAL_APP_ID,
-                    included_segments: ['Total Subscriptions', 'All'],
-                    target: 'all',
-                    broadcast: true,
-                    title: payload?.title || 'GRUPPOQUAD',
-                    message: payload?.message || '',
-                    url: payload?.url || window.location.href
-                };
-                const resp = await fetch(PUSH_BACKEND_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(reqBody)
-                });
-                const rawText = await resp.text().catch(() => '');
-                if (!resp.ok) {
-                    console.error('[GRUPPOQUAD Push] Errore HTTP:', resp.status, rawText);
-                    if (typeof showToast === 'function') {
-                        showToast(`Avviso push non inviato (HTTP ${resp.status})`, true);
-                    }
-                    return;
-                }
-                let parsed = null;
-                try { parsed = JSON.parse(rawText); } catch (_) {}
-                if (parsed && (parsed.errors || parsed.error)) {
-                    console.error('[GRUPPOQUAD Push] Risposta OneSignal/Worker:', parsed);
-                    if (typeof showToast === 'function') {
-                        showToast('Avviso push rifiutato dal server notifiche.', true);
-                    }
-                } else {
-                    console.log('[GRUPPOQUAD Push] Notifica inviata a tutti:', parsed || rawText);
-                }
-            } catch (e) {
-                console.error('[GRUPPOQUAD Push] Errore di rete/CORS:', e);
-                if (typeof showToast === 'function') {
-                    showToast('Errore di connessione al server notifiche push.', true);
-                }
-            }
-        }
+  try {
+    if (typeof PUSH_BACKEND_URL !== 'string' || !PUSH_BACKEND_URL.startsWith('http')) return;
+
+    const finalTitle = (typeof payload === 'object' && payload !== null)
+      ? (payload.title || payload.titolo || 'GRUPPOQUAD')
+      : 'GRUPPOQUAD';
+
+    const finalMessage = (typeof payload === 'string')
+      ? payload
+      : (payload?.message || payload?.messaggio || payload?.body || payload?.testo || payload?.text || '');
+
+    if (!finalMessage.trim()) {
+      console.warn('[GRUPPOQUAD Push] Invio annullato: testo del messaggio mancante.', payload);
+      return;
+    }
+
+    const reqBody = {
+      app_id: ONESIGNAL_APP_ID,
+      included_segments: ['Total Subscriptions', 'All'],
+      target: 'all',
+      broadcast: true,
+      title: finalTitle,
+      titolo: finalTitle,
+      message: finalMessage,
+      messaggio: finalMessage,
+      url: payload?.url || window.location.href
+    };
+
+    const resp = await fetch(PUSH_BACKEND_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reqBody)
+    });
+
+    const rawText = await resp.text().catch(() => '');
+    if (!resp.ok) {
+      console.error('[GRUPPOQUAD Push] Errore HTTP:', resp.status, rawText);
+    }
+  } catch (err) {
+    console.error('[GRUPPOQUAD Push] Errore di rete:', err);
+  }
+}
 
         function autoPromptPushNotificationsOnLogin() {
             if (!window.OneSignalDeferred) return;
