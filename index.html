@@ -2935,9 +2935,22 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             } else {
                 rides = rides.filter(x => !deletedRecordIds.includes(String(x.id)));
             }
-            chatMessages = mergeRecordsById(remoteChat, chatMessages, deletedRecordIds, false)
-                .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
-                .slice(-500);
+            if (Object.prototype.hasOwnProperty.call(data, 'chatMessages')) {
+                if (remoteChat.length === 0) {
+                    chatMessages = [];
+                } else {
+                    const remoteChatIds = new Set(remoteChat.map(x => String(x.id)));
+                    const localKeptChat = chatMessages.filter(x => remoteChatIds.has(String(x.id)));
+                    chatMessages = mergeRecordsById(remoteChat, localKeptChat, deletedRecordIds, false)
+                        .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                        .slice(-500);
+                }
+            } else {
+                chatMessages = chatMessages
+                    .filter(x => !deletedRecordIds.includes(String(x.id)))
+                    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                    .slice(-500);
+            }
             if (remoteSocials.length > 0) {
                 socialLinks = mergeRecordsById(remoteSocials, socialLinks, [], false);
             }
@@ -3452,6 +3465,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 renderRidesList();
             } else if (tabName === 'radio') {
                 renderChatMessages();
+                syncRadioMessagesNow();
             } else if (tabName === 'dashboard') {
                 renderDashboardData();
             }
@@ -4950,6 +4964,44 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             );
         }
 
+        let isRadioSyncInFlight = false;
+        async function syncRadioMessagesNow() {
+            if (isRadioSyncInFlight || activeCloudSavesCount > 0 || (Date.now() - lastLocalMutationAt) < 1200) return;
+            isRadioSyncInFlight = true;
+            try {
+                const resp = await fetch(`${FIREBASE_RTDB_URL}/gruppoquad_state/chatMessages.json?_t=${Date.now()}`, {
+                    method: 'GET',
+                    cache: 'no-store'
+                });
+                if (!resp.ok) return;
+                const rawChat = await resp.json();
+                if (activeCloudSavesCount > 0 || (Date.now() - lastLocalMutationAt) < 1200) return;
+
+                const remoteChat = firebaseNodeToArray(rawChat);
+                const prevSignature = chatMessages.map(m => `${m.id}:${m.updatedAt || m.timestamp || 0}`).join('|');
+
+                if (remoteChat.length === 0) {
+                    chatMessages = [];
+                } else {
+                    const remoteChatIds = new Set(remoteChat.map(x => String(x.id)));
+                    const localKeptChat = chatMessages.filter(x => remoteChatIds.has(String(x.id)));
+                    chatMessages = mergeRecordsById(remoteChat, localKeptChat, deletedRecordIds, false)
+                        .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                        .slice(-500);
+                }
+
+                const nextSignature = chatMessages.map(m => `${m.id}:${m.updatedAt || m.timestamp || 0}`).join('|');
+                if (prevSignature !== nextSignature) {
+                    saveState(false);
+                    renderChatMessages();
+                }
+            } catch (err) {
+                console.warn('Radio sync warning:', err);
+            } finally {
+                isRadioSyncInFlight = false;
+            }
+        }
+
         function renderChatMessages() {
             const box = document.getElementById('chat-messages-box');
             const me = getCurrentPilot();
@@ -5001,7 +5053,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             if (!me || !text) return;
 
             const newMsg = {
-                id: 'msg_' + Date.now(),
+                id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
                 senderId: me.id,
                 senderName: me.name,
                 text,
@@ -6218,6 +6270,10 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
         function isUserActivelyEditingForm() {
             const active = document.activeElement;
             if (active) {
+                // La barra chat radio non deve mai bloccare la ricezione in tempo reale dei messaggi altrui
+                if (active.id === 'chat-input' || active.id === 'market-search-input' || active.id === 'crew-surname-search') {
+                    return false;
+                }
                 const tag = (active.tagName || '').toUpperCase();
                 const type = (active.type || '').toLowerCase();
                 if (tag === 'TEXTAREA') return true;
@@ -6268,6 +6324,29 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                     if (parts.length === 1 && parts[0] === 'listings') {
                         const arr = firebaseNodeToArray(patchData).filter(x => !deletedRecordIds.includes(String(x.id)));
                         listings = arr;
+                        saveState(false);
+                        refreshAllViews();
+                        return true;
+                    }
+                    if (parts.length === 1 && parts[0] === 'chatMessages') {
+                        const arr = firebaseNodeToArray(patchData)
+                            .filter(x => !deletedRecordIds.includes(String(x.id)))
+                            .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                            .slice(-500);
+                        chatMessages = arr;
+                        saveState(false);
+                        refreshAllViews();
+                        return true;
+                    }
+                    if (parts.length === 1 && parts[0] === 'deletedRecordIds') {
+                        const arr = Array.isArray(patchData)
+                            ? patchData
+                            : firebaseNodeToArray(patchData).map(x => (typeof x === 'object' ? x.id : x));
+                        deletedRecordIds = Array.from(new Set([...deletedRecordIds, ...arr].filter(Boolean).map(String)));
+                        const delSet = new Set(deletedRecordIds);
+                        chatMessages = chatMessages.filter(m => !delSet.has(String(m.id)));
+                        listings = listings.filter(l => !delSet.has(String(l.id)));
+                        rides = rides.filter(r => !delSet.has(String(r.id)));
                         saveState(false);
                         refreshAllViews();
                         return true;
@@ -6364,8 +6443,11 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             const scheduleNextSync = () => {
                 const sseOpen = cloudEventSource && cloudEventSource.readyState === 1;
                 const isRadioOpen = document.getElementById('tab-radio')?.classList.contains('hidden') === false;
-                const delayMs = isRadioOpen ? 4000 : (sseOpen ? 8000 : 5000);
+                const delayMs = isRadioOpen ? 2500 : (sseOpen ? 8000 : 5000);
                 cloudAutoSyncTimer = setTimeout(async () => {
+                    if (isRadioOpen) {
+                        await syncRadioMessagesNow();
+                    }
                     await runSafeCloudPull();
                     scheduleNextSync();
                 }, delayMs);
