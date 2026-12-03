@@ -2912,8 +2912,29 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 pilots = normalizePilotsList(pilots).filter(p => !deletedPilotIds.includes(String(p.id)));
             }
 
-            listings = mergeRecordsById(remoteListings, listings, deletedRecordIds, false);
-            rides = mergeRecordsById(remoteRides, rides, deletedRecordIds, false);
+            if (Object.prototype.hasOwnProperty.call(data, 'listings')) {
+                if (remoteListings.length === 0) {
+                    listings = [];
+                } else {
+                    const remoteListingIds = new Set(remoteListings.map(x => String(x.id)));
+                    const localKeptListings = listings.filter(x => remoteListingIds.has(String(x.id)));
+                    listings = mergeRecordsById(remoteListings, localKeptListings, deletedRecordIds, false);
+                }
+            } else {
+                listings = listings.filter(x => !deletedRecordIds.includes(String(x.id)));
+            }
+
+            if (Object.prototype.hasOwnProperty.call(data, 'rides')) {
+                if (remoteRides.length === 0) {
+                    rides = [];
+                } else {
+                    const remoteRideIds = new Set(remoteRides.map(x => String(x.id)));
+                    const localKeptRides = rides.filter(x => remoteRideIds.has(String(x.id)));
+                    rides = mergeRecordsById(remoteRides, localKeptRides, deletedRecordIds, false);
+                }
+            } else {
+                rides = rides.filter(x => !deletedRecordIds.includes(String(x.id)));
+            }
             chatMessages = mergeRecordsById(remoteChat, chatMessages, deletedRecordIds, false)
                 .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
                 .slice(-500);
@@ -5092,6 +5113,8 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 me.vehicles = me.vehicles.filter(v => v.id !== vehId);
                 if (me.activeVehicleId === vehId) {
                     me.activeVehicleId = me.vehicles[0].id;
+                    me.quadModel = me.vehicles[0].model || me.quadModel || 'Quad ATV';
+                    me.cc = Number(me.vehicles[0].cc) || me.cc || 500;
                     me.avatarPhoto = me.vehicles[0].photo || '';
                 }
                 me.updatedAt = Date.now();
@@ -5106,7 +5129,11 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             if (!me) return;
             me.activeVehicleId = vehId;
             const v = (me.vehicles || []).find(item => item.id === vehId);
-            if (v) me.avatarPhoto = v.photo || '';
+            if (v) {
+                me.quadModel = v.model || me.quadModel || 'Quad ATV';
+                me.cc = Number(v.cc) || me.cc || 500;
+                me.avatarPhoto = v.photo || '';
+            }
             me.updatedAt = Date.now();
             saveState(true, [{ type: 'patch', path: `pilots/${me.id}`, data: me }]);
             refreshAllViews();
@@ -5186,6 +5213,8 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
 
             if (document.getElementById('vehicle-set-active').checked || me.activeVehicleId === payload.id) {
                 me.activeVehicleId = payload.id;
+                me.quadModel = payload.model || me.quadModel || 'Quad ATV';
+                me.cc = Number(payload.cc) || me.cc || 500;
                 me.avatarPhoto = payload.photo || '';
             }
 
@@ -6089,6 +6118,9 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             renderRidesList();
             renderChatMessages();
             renderGarageTab();
+            if (document.getElementById('tab-map')?.classList.contains('hidden') === false) {
+                initOrUpdateFriendsMap();
+            }
         }
 
         function bindQotwEvents() {
@@ -6187,7 +6219,9 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             const active = document.activeElement;
             if (active) {
                 const tag = (active.tagName || '').toUpperCase();
-                if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+                const type = (active.type || '').toLowerCase();
+                if (tag === 'TEXTAREA') return true;
+                if (tag === 'INPUT' && !['button', 'submit', 'reset', 'checkbox', 'radio'].includes(type)) return true;
             }
             const openModals = [
                 'listing-modal',
@@ -6227,17 +6261,88 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 cloudEventSource.onopen = () => {
                     updateCloudIndicator('Firebase Live', 'bg-emerald-400');
                 };
+                const applyGranularStreamPatch = (pathStr, patchData) => {
+                    const clean = String(pathStr || '').replace(/^\/+|\/+$/g, '');
+                    if (!clean) return false;
+                    const parts = clean.split('/');
+                    if (parts.length === 1 && parts[0] === 'listings') {
+                        const arr = firebaseNodeToArray(patchData).filter(x => !deletedRecordIds.includes(String(x.id)));
+                        listings = arr;
+                        saveState(false);
+                        refreshAllViews();
+                        return true;
+                    }
+                    if (parts.length === 2) {
+                        const [col, recId] = parts;
+                        if (col === 'pilots') {
+                            if (patchData === null) {
+                                deletedPilotIds = Array.from(new Set([...deletedPilotIds, String(recId)]));
+                                pilots = pilots.filter(p => String(p.id) !== String(recId));
+                            } else if (patchData && typeof patchData === 'object') {
+                                const merged = mergeRecordsById([{ ...patchData, id: recId }], pilots, deletedPilotIds, false);
+                                pilots = normalizePilotsList(merged).filter(p => !deletedPilotIds.includes(String(p.id)));
+                            }
+                            saveState(false);
+                            refreshAllViews();
+                            return true;
+                        }
+                        if (col === 'listings') {
+                            if (patchData === null) {
+                                deletedRecordIds = Array.from(new Set([...deletedRecordIds, String(recId)]));
+                                listings = listings.filter(l => String(l.id) !== String(recId));
+                            } else if (patchData && typeof patchData === 'object') {
+                                listings = mergeRecordsById([{ ...patchData, id: recId }], listings, deletedRecordIds, false);
+                            }
+                            saveState(false);
+                            refreshAllViews();
+                            return true;
+                        }
+                        if (col === 'rides') {
+                            if (patchData === null) {
+                                deletedRecordIds = Array.from(new Set([...deletedRecordIds, String(recId)]));
+                                rides = rides.filter(r => String(r.id) !== String(recId));
+                            } else if (patchData && typeof patchData === 'object') {
+                                rides = mergeRecordsById([{ ...patchData, id: recId }], rides, deletedRecordIds, false);
+                            }
+                            saveState(false);
+                            refreshAllViews();
+                            return true;
+                        }
+                        if (col === 'chatMessages') {
+                            if (patchData === null) {
+                                deletedRecordIds = Array.from(new Set([...deletedRecordIds, String(recId)]));
+                                chatMessages = chatMessages.filter(m => String(m.id) !== String(recId));
+                            } else if (patchData && typeof patchData === 'object') {
+                                chatMessages = mergeRecordsById([{ ...patchData, id: recId }], chatMessages, deletedRecordIds, false)
+                                    .sort((a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0))
+                                    .slice(-500);
+                            }
+                            saveState(false);
+                            refreshAllViews();
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
                 const handleStream = (e) => {
-                    if (!e || !e.data || activeCloudSavesCount > 0 || isUserActivelyEditingForm()) return;
+                    if (!e || !e.data || activeCloudSavesCount > 0) return;
                     try {
                         const parsed = JSON.parse(e.data);
-                        if (parsed && parsed.path === '/' && parsed.data && typeof parsed.data === 'object') {
+                        if (!parsed || typeof parsed.path !== 'string') return;
+                        if (parsed.path === '/' && parsed.data && typeof parsed.data === 'object') {
+                            if (isUserActivelyEditingForm()) return;
                             const rawData = (parsed.data.state && typeof parsed.data.state === 'object') ? parsed.data.state : parsed.data;
                             applyRemoteFirebaseState(rawData);
                             lastCloudSyncAt = new Date();
                             updateCloudIndicator('Firebase Live', 'bg-emerald-400');
-                        } else if (parsed && parsed.path && parsed.data !== undefined) {
-                            runSafeCloudPull();
+                        } else if (parsed.data !== undefined) {
+                            const handled = !isUserActivelyEditingForm() && applyGranularStreamPatch(parsed.path, parsed.data);
+                            lastCloudSyncAt = new Date();
+                            updateCloudIndicator('Firebase Live', 'bg-emerald-400');
+                            if (!handled) {
+                                runSafeCloudPull();
+                            }
                         }
                     } catch (err) {}
                 };
@@ -6255,15 +6360,13 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             connectFirebaseRealtimeStream();
             if (cloudAutoSyncTimer) clearTimeout(cloudAutoSyncTimer);
 
-            // Polling di sicurezza leggero solo se SSE EventSource non è aperto (risparmio dati Firebase Free)
+            // Controllo periodico rapido anche su mobile (dove SSE può andare in sospensione silenziosa)
             const scheduleNextSync = () => {
                 const sseOpen = cloudEventSource && cloudEventSource.readyState === 1;
                 const isRadioOpen = document.getElementById('tab-radio')?.classList.contains('hidden') === false;
-                const delayMs = sseOpen ? 45000 : (isRadioOpen ? 4000 : 12000);
+                const delayMs = isRadioOpen ? 4000 : (sseOpen ? 8000 : 5000);
                 cloudAutoSyncTimer = setTimeout(async () => {
-                    if (!sseOpen) {
-                        await runSafeCloudPull();
-                    }
+                    await runSafeCloudPull();
                     scheduleNextSync();
                 }, delayMs);
             };
