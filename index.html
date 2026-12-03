@@ -1154,6 +1154,9 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
                     <button type="button" data-tab="rides" onclick="switchTab('rides')" class="nav-tab-btn px-3.5 py-2 rounded-xl text-stone-400 hover:text-white text-xs font-bold transition cursor-pointer">
                         <i class="fa-solid fa-route mr-1.5"></i>Uscite
                     </button>
+                    <button type="button" data-tab="meteo" onclick="switchTab('meteo')" class="nav-tab-btn px-3.5 py-2 rounded-xl text-stone-400 hover:text-white text-xs font-bold transition cursor-pointer">
+                        <i class="fa-solid fa-cloud-sun-rain mr-1.5"></i>Meteo & Radar
+                    </button>
                     <button type="button" data-tab="radio" onclick="switchTab('radio')" class="nav-tab-btn px-3.5 py-2 rounded-xl text-stone-400 hover:text-white text-xs font-bold transition cursor-pointer">
                         <i class="fa-solid fa-walkie-talkie mr-1.5"></i>Radio Squadra
                     </button>
@@ -1193,7 +1196,7 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
             </div>
         </header>
 
-        <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-mud-900/95 backdrop-blur-md border-t border-stone-800 grid grid-cols-6 py-1.5 px-1">
+        <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-mud-900/95 backdrop-blur-md border-t border-stone-800 grid grid-cols-7 py-1.5 px-1">
             <button type="button" data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-quad-500 text-[10px] font-bold cursor-pointer">
                 <i class="fa-solid fa-gauge-high text-sm mb-0.5"></i>Home
             </button>
@@ -1205,6 +1208,9 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
             </button>
             <button type="button" data-tab="rides" onclick="switchTab('rides')" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-stone-400 text-[10px] font-bold cursor-pointer">
                 <i class="fa-solid fa-route text-sm mb-0.5"></i>Uscite
+            </button>
+            <button type="button" data-tab="meteo" onclick="switchTab('meteo')" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-stone-400 text-[10px] font-bold cursor-pointer">
+                <i class="fa-solid fa-cloud-sun-rain text-sm mb-0.5"></i>Meteo
             </button>
             <button type="button" data-tab="radio" onclick="switchTab('radio')" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-stone-400 text-[10px] font-bold cursor-pointer">
                 <i class="fa-solid fa-walkie-talkie text-sm mb-0.5"></i>Radio
@@ -1487,6 +1493,15 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
                             <p class="text-xs text-stone-400 mt-0.5">Chat rapida e comunicazioni con i piloti</p>
                         </div>
                     </button>
+                    <button type="button" onclick="switchTab('meteo')" class="text-left p-4 rounded-2xl bg-mud-900 hover:bg-mud-800 border border-stone-800 hover:border-sky-500/50 transition flex items-center gap-4 group cursor-pointer">
+                        <div class="w-12 h-12 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center text-xl group-hover:scale-105 transition">
+                            <i class="fa-solid fa-cloud-sun-rain"></i>
+                        </div>
+                        <div>
+                            <h3 class="text-sm font-bold text-white">Meteo 7gg & Radar Pioggia</h3>
+                            <p class="text-xs text-stone-400 mt-0.5">Previsioni sentieri, indice fango e radar live</p>
+                        </div>
+                    </button>
                     <button type="button" onclick="switchTab('garage')" class="text-left p-4 rounded-2xl bg-mud-900 hover:bg-mud-800 border border-stone-800 hover:border-amber-500/50 transition flex items-center gap-4 group cursor-pointer">
                         <div class="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl group-hover:scale-105 transition">
                             <i class="fa-solid fa-camera-retro"></i>
@@ -1739,6 +1754,154 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
                 </div>
 
                 <div id="rides-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <!-- ==================== VISTA METEO 7GG & RADAR PRECIPITAZIONI LIVE ==================== -->
+            <div id="tab-meteo" class="tab-content hidden space-y-6">
+                <div class="bg-mud-900 border border-stone-800 rounded-3xl p-5 sm:p-6 space-y-4">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                                <i class="fa-solid fa-cloud-sun-rain text-sky-400"></i> Meteo Prossimi Giorni & Radar Live
+                            </h2>
+                            <p class="text-xs text-stone-400 mt-0.5">
+                                Previsioni 7 giorni per organizzare le uscite in quad, indice fango/terreno e mappa radar precipitazioni in tempo reale.
+                            </p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="relative flex-1 sm:w-64">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs"></i>
+                                <input type="text" id="meteo-search-input" onkeydown="if(event.key==='Enter'){event.preventDefault();searchMeteoCity();}"
+                                       placeholder="Cerca località o punto ritrovo..."
+                                       class="w-full bg-mud-950 border border-stone-700 focus:border-sky-500 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-stone-500 focus:outline-none">
+                            </div>
+                            <button type="button" onclick="searchMeteoCity()"
+                                    class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer">
+                                Cerca
+                            </button>
+                            <button type="button" onclick="useMyPilotHomeForMeteo()"
+                                    class="px-3 py-2 rounded-xl bg-quad-500/20 hover:bg-quad-500/30 border border-quad-500/40 text-quad-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                                    title="Centra su casa mia">
+                                <i class="fa-solid fa-house"></i> Casa Mia
+                            </button>
+                            <button type="button" onclick="useDeviceGpsForMeteo()"
+                                    class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                                    title="Usa posizione GPS attuale">
+                                <i class="fa-solid fa-location-crosshairs"></i> GPS
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Scorciatoie rapide località + uscite programmate -->
+                    <div id="meteo-quick-places" class="flex flex-wrap items-center gap-1.5 pt-1"></div>
+                </div>
+
+                <!-- Banner Meteo Attuale + Indice Terreno -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div class="lg:col-span-2 bg-gradient-to-br from-mud-900 via-mud-900 to-sky-950/40 border border-stone-800 rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-4">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] font-black uppercase tracking-wider mb-2">
+                                    <i class="fa-solid fa-location-dot"></i>
+                                    <span id="meteo-location-label">Caricamento località...</span>
+                                </div>
+                                <div class="flex items-center gap-4">
+                                    <div id="meteo-current-icon" class="w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-500/30 text-sky-300 flex items-center justify-center text-3xl shrink-0">
+                                        <i class="fa-solid fa-sun"></i>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-baseline gap-2">
+                                            <span id="meteo-current-temp" class="text-3xl sm:text-4xl font-black text-white">--°C</span>
+                                            <span id="meteo-current-desc" class="text-xs sm:text-sm font-bold text-stone-300">Sincronizzazione...</span>
+                                        </div>
+                                        <p id="meteo-coords-label" class="text-[11px] text-stone-400 mt-0.5">Coordinate: --</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2 w-full sm:w-auto">
+                                <div class="bg-mud-950/90 border border-stone-800 rounded-2xl px-3 py-2.5 text-center">
+                                    <span class="block text-[10px] text-stone-400 font-bold uppercase">Pioggia</span>
+                                    <strong id="meteo-current-rain" class="text-xs sm:text-sm font-black text-sky-400">-- mm</strong>
+                                </div>
+                                <div class="bg-mud-950/90 border border-stone-800 rounded-2xl px-3 py-2.5 text-center">
+                                    <span class="block text-[10px] text-stone-400 font-bold uppercase">Vento</span>
+                                    <strong id="meteo-current-wind" class="text-xs sm:text-sm font-black text-white">-- km/h</strong>
+                                </div>
+                                <div class="bg-mud-950/90 border border-stone-800 rounded-2xl px-3 py-2.5 text-center">
+                                    <span class="block text-[10px] text-stone-400 font-bold uppercase">Umidità</span>
+                                    <strong id="meteo-current-humidity" class="text-xs sm:text-sm font-black text-emerald-400">--%</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-mud-900 border border-stone-800 rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-3">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-quad-400">Indice Terreno Quad / ATV</span>
+                            <i class="fa-solid fa-tire text-quad-500"></i>
+                        </div>
+                        <div>
+                            <h3 id="meteo-trail-badge" class="text-lg font-black text-emerald-400">Terreno Ottimale</h3>
+                            <p id="meteo-trail-advice" class="text-xs text-stone-300 mt-1 leading-relaxed">
+                                Analisi pioggia ultime/prossime ore in corso...
+                            </p>
+                        </div>
+                        <div class="text-[11px] text-stone-400 bg-mud-950 border border-stone-800 rounded-xl px-3 py-2 flex items-center justify-between">
+                            <span>Pioggia cumulata 48h:</span>
+                            <strong id="meteo-rain-48h" class="text-white">0.0 mm</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Previsioni 7 Giorni -->
+                <div class="bg-mud-900 border border-stone-800 rounded-3xl p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h3 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                            <i class="fa-solid fa-calendar-week text-quad-500"></i> Previsioni Prossimi 7 Giorni
+                        </h3>
+                        <span class="text-[11px] text-stone-400">Dati Open-Meteo • Aggiornamento automatico</span>
+                    </div>
+                    <div id="meteo-7days-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5"></div>
+                </div>
+
+                <!-- Radar Precipitazioni Live -->
+                <div class="bg-mud-900 border border-stone-800 rounded-3xl p-5 sm:p-6 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-black text-white flex items-center gap-2">
+                                <i class="fa-solid fa-satellite-dish text-emerald-400"></i> Radar Precipitazioni Live (RainViewer)
+                            </h3>
+                            <p class="text-xs text-stone-400">Animazione nuvole e pioggia in tempo reale sull'area selezionata.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="radar-play-btn" onclick="toggleRadarAnimation()"
+                                    class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
+                                <i id="radar-play-icon" class="fa-solid fa-pause"></i>
+                                <span id="radar-play-label">Pausa</span>
+                            </button>
+                            <button type="button" onclick="refreshRadarMapSize()"
+                                    class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                                    title="Ricarica e centra la mappa radar">
+                                <i class="fa-solid fa-arrows-rotate"></i> Centra Mappa
+                            </button>
+                            <span id="radar-frame-time" class="px-3 py-2 rounded-xl bg-mud-950 border border-stone-700 text-xs font-mono font-bold text-sky-300">
+                                --:--
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="relative rounded-2xl overflow-hidden border border-stone-700 bg-mud-950" style="height: 410px;">
+                        <div id="meteo-radar-map" style="width: 100%; height: 410px; z-index: 1;"></div>
+                        <div class="absolute bottom-3 left-3 z-[500] bg-mud-950/90 backdrop-blur-md border border-stone-700 rounded-xl px-3 py-1.5 flex items-center gap-2 text-[10px] font-bold text-stone-300">
+                            <span>Intensità pioggia:</span>
+                            <span class="px-1.5 py-0.5 rounded bg-sky-400/30 text-sky-200">Debole</span>
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-500/40 text-emerald-200">Media</span>
+                            <span class="px-1.5 py-0.5 rounded bg-amber-500/50 text-amber-100">Forte</span>
+                            <span class="px-1.5 py-0.5 rounded bg-red-600/60 text-white">Temporale</span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- ==================== VISTA 5: MIO PROFILO, GARAGE MULTI-MEZZO & PUNTO GPS CASA ==================== -->
@@ -2247,6 +2410,91 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
         </div>
     </div>
 
+    <!-- ==================== MODALE PARTECIPAZIONE USCITA & CONTEGGIO RISTORO ==================== -->
+    <div id="ride-rsvp-modal" data-modal="true" style="z-index: 9985;" class="fixed inset-0 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-mud-900 border border-quad-500/50 rounded-3xl max-w-md w-full p-6 shadow-2xl my-auto space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-stone-800">
+                <div>
+                    <span class="text-[10px] font-black uppercase tracking-wider text-quad-400">Conferma Presenza & Ristoro</span>
+                    <h3 id="ride-rsvp-modal-title" class="text-base font-black text-white mt-0.5">Partecipa all'uscita</h3>
+                </div>
+                <button type="button" onclick="closeRideRsvpModal()" class="text-stone-400 hover:text-white p-1.5 cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <input type="hidden" id="ride-rsvp-ride-id" value="">
+
+            <div class="bg-mud-950 border border-stone-800 rounded-2xl p-3.5 text-xs text-stone-300 space-y-1">
+                <p class="font-bold text-white flex items-center gap-1.5">
+                    <i class="fa-solid fa-utensils text-amber-400"></i> Quante persone sarete al ristoro / pranzo?
+                </p>
+                <p class="text-[11px] text-stone-400">
+                    Indica se vieni da solo oppure con passeggero/ospiti così l'organizzatore ha il numero esatto per prenotare il tavolo.
+                </p>
+            </div>
+
+            <div class="space-y-2">
+                <button type="button" onclick="selectRideRsvpPreset(0)" id="rsvp-preset-0"
+                        class="w-full text-left p-3.5 rounded-2xl border border-stone-700 bg-mud-800/70 hover:border-quad-500 transition flex items-center justify-between cursor-pointer">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-quad-500/20 text-quad-400 flex items-center justify-center font-black">1</div>
+                        <div>
+                            <p class="text-xs font-black text-white">Solo Pilota (1 persona)</p>
+                            <p class="text-[11px] text-stone-400">1 Quad • 1 posto a tavola</p>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-motorcycle text-stone-400"></i>
+                </button>
+
+                <button type="button" onclick="selectRideRsvpPreset(1)" id="rsvp-preset-1"
+                        class="w-full text-left p-3.5 rounded-2xl border border-stone-700 bg-mud-800/70 hover:border-quad-500 transition flex items-center justify-between cursor-pointer">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-black">2</div>
+                        <div>
+                            <p class="text-xs font-black text-white">Pilota + Passeggero (2 persone)</p>
+                            <p class="text-[11px] text-stone-400">1 Quad • 2 posti a tavola per il ristoro</p>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-user-group text-amber-400"></i>
+                </button>
+
+                <div class="p-3.5 rounded-2xl border border-stone-800 bg-mud-950 flex items-center justify-between gap-3">
+                    <div>
+                        <p class="text-xs font-bold text-stone-200">Altri passeggeri / accompagnatori:</p>
+                        <p class="text-[10px] text-stone-400">Numero extra oltre al pilota (0 - 10)</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="adjustRideRsvpPassengers(-1)" class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-black cursor-pointer">-</button>
+                        <input type="number" id="ride-rsvp-passengers-input" min="0" max="10" value="0" oninput="updateRideRsvpSummaryLabel()"
+                               class="w-12 text-center bg-mud-900 border border-stone-700 rounded-xl py-1.5 text-xs font-black text-white focus:outline-none">
+                        <button type="button" onclick="adjustRideRsvpPassengers(1)" class="w-8 h-8 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-black cursor-pointer">+</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl px-4 py-3 flex items-center justify-between">
+                <span class="text-xs font-semibold text-emerald-200">Totale tua quota ristoro:</span>
+                <strong id="ride-rsvp-total-label" class="text-sm font-black text-emerald-400">1 persona (Solo pilota)</strong>
+            </div>
+
+            <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="ride-rsvp-leave-btn" onclick="leaveRideFromModal()"
+                        class="hidden px-3.5 py-2.5 rounded-xl bg-red-500/20 hover:bg-red-600 text-red-300 hover:text-white text-xs font-bold transition cursor-pointer">
+                    <i class="fa-solid fa-user-xmark mr-1"></i>Annulla Iscrizione
+                </button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button type="button" onclick="closeRideRsvpModal()" class="px-4 py-2.5 rounded-xl bg-stone-800 text-stone-300 text-xs font-semibold cursor-pointer">
+                        Chiudi
+                    </button>
+                    <button type="button" onclick="confirmRideRsvp()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-lg shadow-emerald-600/20 cursor-pointer">
+                        <i class="fa-solid fa-check mr-1"></i>Conferma Presenza
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ==================== MODALE IMPOSTA / MODIFICA PASSWORD DOPO ACCESSO CON CODICE ==================== -->
     <div id="force-change-password-modal" data-modal="true" style="z-index: 9988;" class="fixed inset-0 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
         <div class="bg-mud-900 border border-quad-500/50 rounded-3xl max-w-md w-full p-6 shadow-2xl my-auto space-y-4">
@@ -2340,6 +2588,14 @@ var quadMapInstance = window.quadMapInstance || null;
 var homeMapInstance = window.homeMapInstance || null;
 var homeMarkerInstance = window.homeMarkerInstance || null;
 var pendingRideAttachment = window.pendingRideAttachment || null;
+var meteoRadarMapInstance = window.meteoRadarMapInstance || null;
+var meteoRadarMarkerInstance = window.meteoRadarMarkerInstance || null;
+var meteoRadarLayers = [];
+var meteoRadarFrames = [];
+var meteoRadarFrameIdx = 0;
+var meteoRadarTimer = null;
+var meteoRadarPlaying = true;
+var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.7336 };
         function escapeHtml(str) {
             if (str === null || str === undefined) return '';
             return String(str)
@@ -3463,6 +3719,8 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 renderMarketplace();
             } else if (tabName === 'rides') {
                 renderRidesList();
+            } else if (tabName === 'meteo') {
+                initOrUpdateMeteoTab();
             } else if (tabName === 'radio') {
                 renderChatMessages();
                 syncRadioMessagesNow();
@@ -4717,6 +4975,35 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             lb.classList.add('flex');
         }
 
+        function getRidePassengerCountsMap(ride) {
+            const raw = (ride && typeof ride.passengerCounts === 'object' && ride.passengerCounts !== null && !Array.isArray(ride.passengerCounts))
+                ? ride.passengerCounts
+                : {};
+            const cleaned = {};
+            const pIds = Array.isArray(ride?.participants) ? ride.participants : [];
+            pIds.forEach(pid => {
+                const val = Math.max(0, Math.min(10, parseInt(raw[pid], 10) || 0));
+                cleaned[pid] = val;
+            });
+            return cleaned;
+        }
+
+        function computeRideHeadcount(ride) {
+            const pIds = Array.isArray(ride?.participants) ? ride.participants : [];
+            const pMap = getRidePassengerCountsMap(ride);
+            let pilotsCount = pIds.length;
+            let passengersCount = 0;
+            pIds.forEach(pid => {
+                passengersCount += (pMap[pid] || 0);
+            });
+            return {
+                pilotsCount,
+                passengersCount,
+                totalPeople: pilotsCount + passengersCount,
+                passengerMap: pMap
+            };
+        }
+
         function handleSaveRide(event) {
             event.preventDefault();
             const me = getCurrentPilot();
@@ -4787,6 +5074,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 notes,
                 attachment: pendingRideAttachment ? { ...pendingRideAttachment } : null,
                 participants: [me.id],
+                passengerCounts: { [me.id]: 0 },
                 createdAt: Date.now(),
                 updatedAt: Date.now()
             };
@@ -4807,20 +5095,131 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             });
         }
 
-        function toggleRideParticipation(rideId) {
+        function openRideRsvpModal(rideId) {
             const me = getCurrentPilot();
             const ride = rides.find(r => r.id === rideId);
             if (!me || !ride) return;
+            const modal = document.getElementById('ride-rsvp-modal');
+            if (!modal) {
+                toggleRideParticipation(rideId);
+                return;
+            }
+            const pIds = Array.isArray(ride.participants) ? ride.participants : [];
+            const alreadyJoined = pIds.includes(me.id);
+            const pMap = getRidePassengerCountsMap(ride);
+            const currentPassengers = alreadyJoined ? (pMap[me.id] || 0) : 0;
+
+            document.getElementById('ride-rsvp-ride-id').value = ride.id;
+            document.getElementById('ride-rsvp-modal-title').textContent = ride.title || 'Partecipa all\'uscita';
+            document.getElementById('ride-rsvp-passengers-input').value = String(currentPassengers);
+            const leaveBtn = document.getElementById('ride-rsvp-leave-btn');
+            if (leaveBtn) leaveBtn.classList.toggle('hidden', !alreadyJoined);
+
+            updateRideRsvpSummaryLabel();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeRideRsvpModal() {
+            const modal = document.getElementById('ride-rsvp-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function selectRideRsvpPreset(passengersCount) {
+            const inp = document.getElementById('ride-rsvp-passengers-input');
+            if (inp) inp.value = String(Math.max(0, Math.min(10, passengersCount)));
+            updateRideRsvpSummaryLabel();
+        }
+
+        function adjustRideRsvpPassengers(delta) {
+            const inp = document.getElementById('ride-rsvp-passengers-input');
+            if (!inp) return;
+            const cur = parseInt(inp.value, 10) || 0;
+            inp.value = String(Math.max(0, Math.min(10, cur + delta)));
+            updateRideRsvpSummaryLabel();
+        }
+
+        function updateRideRsvpSummaryLabel() {
+            const inp = document.getElementById('ride-rsvp-passengers-input');
+            const label = document.getElementById('ride-rsvp-total-label');
+            const p0 = document.getElementById('rsvp-preset-0');
+            const p1 = document.getElementById('rsvp-preset-1');
+            const extra = Math.max(0, Math.min(10, parseInt(inp?.value, 10) || 0));
+            const total = 1 + extra;
+
+            if (p0) {
+                p0.className = extra === 0
+                    ? 'w-full text-left p-3.5 rounded-2xl border-2 border-quad-500 bg-quad-500/15 transition flex items-center justify-between cursor-pointer'
+                    : 'w-full text-left p-3.5 rounded-2xl border border-stone-700 bg-mud-800/70 hover:border-quad-500 transition flex items-center justify-between cursor-pointer';
+            }
+            if (p1) {
+                p1.className = extra === 1
+                    ? 'w-full text-left p-3.5 rounded-2xl border-2 border-amber-500 bg-amber-500/15 transition flex items-center justify-between cursor-pointer'
+                    : 'w-full text-left p-3.5 rounded-2xl border border-stone-700 bg-mud-800/70 hover:border-quad-500 transition flex items-center justify-between cursor-pointer';
+            }
+            if (label) {
+                if (extra === 0) label.textContent = '1 persona (Solo pilota)';
+                else if (extra === 1) label.textContent = '2 persone (Pilota + 1 passeggero)';
+                else label.textContent = `${total} persone (Pilota + ${extra} passeggeri)`;
+            }
+        }
+
+        function confirmRideRsvp() {
+            const me = getCurrentPilot();
+            const rideId = document.getElementById('ride-rsvp-ride-id')?.value;
+            const ride = rides.find(r => r.id === rideId);
+            if (!me || !ride) return;
+
+            const extra = Math.max(0, Math.min(10, parseInt(document.getElementById('ride-rsvp-passengers-input')?.value, 10) || 0));
             if (!Array.isArray(ride.participants)) ride.participants = [];
-            const idx = ride.participants.indexOf(me.id);
-            if (idx >= 0) {
-                ride.participants.splice(idx, 1);
-            } else {
+            if (!ride.participants.includes(me.id)) {
                 ride.participants.push(me.id);
+            }
+            if (!ride.passengerCounts || typeof ride.passengerCounts !== 'object' || Array.isArray(ride.passengerCounts)) {
+                ride.passengerCounts = {};
+            }
+            ride.passengerCounts[me.id] = extra;
+            ride.updatedAt = Date.now();
+
+            saveState(true, [{ type: 'patch', path: `rides/${ride.id}`, data: ride }]);
+            closeRideRsvpModal();
+            renderRidesList();
+            const totalPers = 1 + extra;
+            showToast(`Presenza confermata: ${totalPers} ${totalPers === 1 ? 'persona' : 'persone'} per il ristoro!`);
+        }
+
+        function leaveRideFromModal() {
+            const me = getCurrentPilot();
+            const rideId = document.getElementById('ride-rsvp-ride-id')?.value;
+            const ride = rides.find(r => r.id === rideId);
+            if (!me || !ride) return;
+            if (Array.isArray(ride.participants)) {
+                ride.participants = ride.participants.filter(pid => pid !== me.id);
+            }
+            if (ride.passengerCounts && typeof ride.passengerCounts === 'object') {
+                delete ride.passengerCounts[me.id];
             }
             ride.updatedAt = Date.now();
             saveState(true, [{ type: 'patch', path: `rides/${ride.id}`, data: ride }]);
+            closeRideRsvpModal();
             renderRidesList();
+            showToast('Iscrizione all\'uscita annullata.');
+        }
+
+        function toggleRideParticipation(rideId) {
+            openRideRsvpModal(rideId);
+        }
+
+        function openMeteoForRide(rideId) {
+            const ride = rides.find(r => r.id === rideId);
+            switchTab('meteo');
+            if (ride && ride.meeting) {
+                setTimeout(() => {
+                    loadMeteoByQueryOrCoords(ride.meeting, ride.title || ride.meeting);
+                }, 120);
+            }
         }
 
         function deleteRideItem(rideId) {
@@ -4866,13 +5265,24 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                 const dtText = (r.dateTimes || []).map(dt => `${dt.date} alle ${dt.time}`).join(' • ');
                 const creatorPilot = pilots.find(p => p.id === r.creatorId);
                 const organizerDisplay = creatorPilot ? creatorPilot.name : (r.creatorName || 'Pilota');
-                const participantNames = participantIds.map(pid => {
+                const headcount = computeRideHeadcount(r);
+
+                const participantEntries = participantIds.map(pid => {
                     const pObj = pilots.find(p => p.id === pid);
-                    return pObj ? pObj.name : null;
+                    if (!pObj) return null;
+                    const extraP = headcount.passengerMap[pid] || 0;
+                    return { name: pObj.name, extraP };
                 }).filter(Boolean);
-                const participantsChipsHtml = participantNames.length
-                    ? participantNames.map(pName => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold"><i class="fa-solid fa-helmet-safety text-[9px]"></i>${escapeHtml(pName)}</span>`).join('')
+
+                const participantsChipsHtml = participantEntries.length
+                    ? participantEntries.map(entry => {
+                        const extraBadge = entry.extraP > 0
+                            ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-500/40 text-amber-200 text-[10px] font-black">+${entry.extraP} ${entry.extraP === 1 ? 'passeggero' : 'passeggeri'}</span>`
+                            : '';
+                        return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold"><i class="fa-solid fa-helmet-safety text-[9px]"></i>${escapeHtml(entry.name)}${extraBadge}</span>`;
+                    }).join('')
                     : '<span class="text-[11px] text-stone-500 italic">Nessun iscritto ancora</span>';
+
                 return `
                     <div class="bg-mud-900 border ${isPast ? 'border-red-500/35 opacity-85' : 'border-stone-800'} rounded-3xl p-5 flex flex-col justify-between gap-4">
                         <div class="space-y-2.5">
@@ -4881,7 +5291,7 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                                     <span class="px-2.5 py-0.5 rounded-full bg-quad-500/15 text-quad-400 text-[10px] font-bold">${escapeHtml(r.difficulty)}</span>
                                     ${isPast ? '<span class="px-2.5 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[10px] font-black uppercase tracking-wider"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Evento già passato</span>' : ''}
                                 </div>
-                                <span class="text-[11px] text-stone-400"><i class="fa-solid fa-users mr-1"></i>${participantNames.length} partecipanti</span>
+                                <span class="text-[11px] text-stone-300 font-bold"><i class="fa-solid fa-utensils text-amber-400 mr-1"></i>${headcount.totalPeople} a tavola (${headcount.pilotsCount} quad)</span>
                             </div>
                             <h3 class="text-base font-black text-white">${escapeHtml(r.title)}</h3>
                             <div class="flex items-center gap-2 text-xs text-quad-300 bg-quad-500/10 border border-quad-500/25 rounded-xl px-3 py-1.5">
@@ -4889,11 +5299,35 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                                 <span>Organizzata da: <strong class="text-white">${escapeHtml(organizerDisplay)}</strong></span>
                             </div>
                             <p class="text-xs ${isPast ? 'text-stone-400 line-through' : 'text-emerald-400'} font-semibold"><i class="fa-regular fa-calendar mr-1.5"></i>${escapeHtml(dtText)}</p>
-                            <p class="text-xs text-stone-300"><i class="fa-solid fa-location-dot text-quad-400 mr-1.5"></i>${escapeHtml(r.meeting)}</p>
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <p class="text-xs text-stone-300"><i class="fa-solid fa-location-dot text-quad-400 mr-1.5"></i>${escapeHtml(r.meeting)}</p>
+                                <button type="button" onclick="openMeteoForRide('${escapeHtml(r.id)}')"
+                                        class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer">
+                                    <i class="fa-solid fa-cloud-sun-rain"></i> Meteo Ritrovo
+                                </button>
+                            </div>
                             ${r.notes ? `<p class="text-xs text-stone-400 bg-mud-950 border border-stone-800 rounded-xl p-3">${escapeHtml(r.notes)}</p>` : ''}
+
+                            <!-- Box Conteggio Quad + Passeggeri per Ristoro -->
+                            <div class="grid grid-cols-3 gap-2 bg-mud-950 border border-stone-800 rounded-2xl p-2.5 text-center">
+                                <div class="bg-mud-900/90 rounded-xl py-2 px-1.5 border border-stone-800/80">
+                                    <span class="block text-[9px] uppercase font-bold text-stone-400">Quad / Piloti</span>
+                                    <strong class="text-sm font-black text-emerald-400">${headcount.pilotsCount}</strong>
+                                </div>
+                                <div class="bg-mud-900/90 rounded-xl py-2 px-1.5 border border-stone-800/80">
+                                    <span class="block text-[9px] uppercase font-bold text-stone-400">Passeggeri</span>
+                                    <strong class="text-sm font-black text-amber-400">+${headcount.passengersCount}</strong>
+                                </div>
+                                <div class="bg-amber-500/10 rounded-xl py-2 px-1.5 border border-amber-500/30">
+                                    <span class="block text-[9px] uppercase font-black text-amber-300">Totale Ristoro</span>
+                                    <strong class="text-sm font-black text-white">${headcount.totalPeople} pers.</strong>
+                                </div>
+                            </div>
+
                             <div class="bg-mud-950 border border-stone-800 rounded-xl p-3 space-y-1.5">
-                                <p class="text-[10px] font-black uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
-                                    <i class="fa-solid fa-users text-emerald-400"></i> Partecipanti iscritti (${participantNames.length}):
+                                <p class="text-[10px] font-black uppercase tracking-wider text-stone-400 flex items-center justify-between gap-1.5">
+                                    <span><i class="fa-solid fa-users text-emerald-400 mr-1"></i> Equipaggi iscritti (${participantEntries.length}):</span>
+                                    <span class="text-amber-300 font-bold">${headcount.totalPeople} posti ristoro</span>
                                 </p>
                                 <div class="flex flex-wrap gap-1.5">${participantsChipsHtml}</div>
                             </div>
@@ -4926,15 +5360,342 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
                                     <span class="px-3.5 py-2 rounded-xl bg-stone-800 border border-stone-700 text-stone-400 text-xs font-bold select-none">
                                         Evento già passato
                                     </span>` : `
-                                    <button type="button" onclick="toggleRideParticipation('${escapeHtml(r.id)}')"
-                                            class="px-4 py-2 rounded-xl ${joined ? 'bg-emerald-600 text-white' : 'bg-quad-600 hover:bg-quad-500 text-white'} text-xs font-bold transition cursor-pointer">
-                                        ${joined ? '<i class="fa-solid fa-check mr-1"></i>Partecipo' : 'Partecipa al Giro'}
+                                    <button type="button" onclick="openRideRsvpModal('${escapeHtml(r.id)}')"
+                                            class="px-4 py-2 rounded-xl ${joined ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-quad-600 hover:bg-quad-500 text-white'} text-xs font-bold transition cursor-pointer">
+                                        ${joined ? `<i class="fa-solid fa-check mr-1"></i>Partecipo (${1 + (headcount.passengerMap[me.id] || 0)} pers.)` : '<i class="fa-solid fa-utensils mr-1"></i>Partecipa / Ristoro'}
                                     </button>`}
                             </div>
                         </div>
                     </div>
                 `;
             }).join('');
+        }
+
+        // ==================== METEO 7 GIORNI & RADAR LIVE ====================
+        function getWmoWeatherInfo(code) {
+            const c = Number(code);
+            if (c === 0) return { label: 'Cielo Sereno', icon: 'fa-sun', color: 'text-amber-400' };
+            if (c === 1 || c === 2) return { label: 'Poco Nuvoloso', icon: 'fa-cloud-sun', color: 'text-amber-300' };
+            if (c === 3) return { label: 'Coperto', icon: 'fa-cloud', color: 'text-stone-300' };
+            if (c === 45 || c === 48) return { label: 'Nebbia / Foschia', icon: 'fa-smog', color: 'text-stone-400' };
+            if ([51, 53, 55, 56, 57].includes(c)) return { label: 'Pioviggine', icon: 'fa-cloud-rain', color: 'text-sky-300' };
+            if ([61, 63, 65, 66, 67, 80, 81, 82].includes(c)) return { label: 'Pioggia', icon: 'fa-cloud-showers-heavy', color: 'text-sky-400' };
+            if ([71, 73, 75, 77, 85, 86].includes(c)) return { label: 'Neve', icon: 'fa-snowflake', color: 'text-cyan-200' };
+            if ([95, 96, 99].includes(c)) return { label: 'Temporale', icon: 'fa-cloud-bolt', color: 'text-amber-400' };
+            return { label: 'Variabile', icon: 'fa-cloud-sun', color: 'text-sky-300' };
+        }
+
+        function renderMeteoQuickPlaces() {
+            const box = document.getElementById('meteo-quick-places');
+            if (!box) return;
+            const me = getCurrentPilot();
+            const shortcuts = [];
+            if (me && me.city) {
+                shortcuts.push({
+                    label: `Casa (${me.city})`,
+                    lat: Number(me.lat) || 45.3541,
+                    lng: Number(me.lng) || 10.7336,
+                    icon: 'fa-house'
+                });
+            }
+            shortcuts.push(
+                { label: 'Monte Baldo / Lessinia', lat: 45.724, lng: 10.848, icon: 'fa-mountain' },
+                { label: 'Colline Moreniche / Garda', lat: 45.395, lng: 10.688, icon: 'fa-tree' },
+                { label: 'Altopiano di Asiago', lat: 45.875, lng: 11.508, icon: 'fa-compass' }
+            );
+
+            const upcomingRides = rides.filter(r => !isRidePast(r)).slice(0, 3);
+            const rideButtonsHtml = upcomingRides.map(r => `
+                <button type="button" onclick="loadMeteoByQueryOrCoords('${escapeHtml(r.meeting)}', '${escapeHtml(r.title)}')"
+                        class="px-2.5 py-1 rounded-xl bg-quad-500/15 hover:bg-quad-500/25 border border-quad-500/35 text-quad-300 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer">
+                    <i class="fa-solid fa-route text-[10px]"></i> Ritrovo: ${escapeHtml(r.title)}
+                </button>
+            `).join('');
+
+            const presetButtonsHtml = shortcuts.map(s => `
+                <button type="button" onclick="fetchAndRenderMeteo(${s.lat}, ${s.lng}, '${escapeHtml(s.label)}')"
+                        class="px-2.5 py-1 rounded-xl bg-mud-950 hover:bg-stone-800 border border-stone-700 text-stone-300 text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer">
+                    <i class="fa-solid ${s.icon} text-sky-400 text-[10px]"></i> ${escapeHtml(s.label)}
+                </button>
+            `).join('');
+
+            box.innerHTML = presetButtonsHtml + rideButtonsHtml;
+        }
+
+        function initOrUpdateMeteoTab() {
+            renderMeteoQuickPlaces();
+            const me = getCurrentPilot();
+            if (!window.__meteoInitializedOnce) {
+                window.__meteoInitializedOnce = true;
+                if (me && me.lat && me.lng) {
+                    currentMeteoTarget = {
+                        name: me.city || 'Casa Mia',
+                        lat: Number(me.lat),
+                        lng: Number(me.lng)
+                    };
+                }
+                fetchAndRenderMeteo(currentMeteoTarget.lat, currentMeteoTarget.lng, currentMeteoTarget.name);
+            } else {
+                refreshRadarMapSize();
+            }
+        }
+
+        function useMyPilotHomeForMeteo() {
+            const me = getCurrentPilot();
+            const lat = Number(me?.lat) || 45.3541;
+            const lng = Number(me?.lng) || 10.7336;
+            const label = me?.city ? `${me.city} (Casa)` : 'Valeggio sul Mincio';
+            fetchAndRenderMeteo(lat, lng, label);
+        }
+
+        function useDeviceGpsForMeteo() {
+            if (!navigator.geolocation) {
+                showToast('Geolocalizzazione GPS non supportata su questo browser.', true);
+                return;
+            }
+            showToast('Rilevamento posizione GPS per meteo e radar...');
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    fetchAndRenderMeteo(pos.coords.latitude, pos.coords.longitude, 'Posizione GPS Attuale');
+                },
+                () => showToast('Impossibile leggere il GPS. Controlla i permessi posizione.', true),
+                { enableHighAccuracy: true, timeout: 9000 }
+            );
+        }
+
+        async function searchMeteoCity() {
+            const q = (document.getElementById('meteo-search-input')?.value || '').trim();
+            if (!q) return;
+            await loadMeteoByQueryOrCoords(q, q);
+        }
+
+        async function loadMeteoByQueryOrCoords(queryText, displayLabel) {
+            const clean = String(queryText || '').trim();
+            if (!clean) return;
+            const coordMatch = clean.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+            if (coordMatch) {
+                fetchAndRenderMeteo(parseFloat(coordMatch[1]), parseFloat(coordMatch[2]), displayLabel || clean);
+                return;
+            }
+            try {
+                const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=it&format=json`;
+                const resp = await fetch(url);
+                const data = await resp.json();
+                if (data && Array.isArray(data.results) && data.results.length > 0) {
+                    const top = data.results[0];
+                    const nameParts = [top.name, top.admin1].filter(Boolean).join(', ');
+                    fetchAndRenderMeteo(top.latitude, top.longitude, displayLabel && displayLabel !== clean ? `${displayLabel} (${nameParts})` : nameParts);
+                } else {
+                    showToast(`Località "${clean}" non trovata. Prova con il nome del comune più vicino.`, true);
+                }
+            } catch (e) {
+                showToast('Errore ricerca località meteo.', true);
+            }
+        }
+
+        async function fetchAndRenderMeteo(lat, lng, locationName) {
+            currentMeteoTarget = { name: locationName || 'Area Selezionata', lat: Number(lat), lng: Number(lng) };
+            const locEl = document.getElementById('meteo-location-label');
+            const coordsEl = document.getElementById('meteo-coords-label');
+            if (locEl) locEl.textContent = currentMeteoTarget.name;
+            if (coordsEl) coordsEl.textContent = `Lat ${currentMeteoTarget.lat.toFixed(4)} • Lng ${currentMeteoTarget.lng.toFixed(4)}`;
+
+            initOrCenterRadarMap(currentMeteoTarget.lat, currentMeteoTarget.lng, currentMeteoTarget.name);
+
+            try {
+                const apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${currentMeteoTarget.lat}&longitude=${currentMeteoTarget.lng}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&past_days=1&forecast_days=7&timezone=Europe%2FRome`;
+                const resp = await fetch(apiUrl);
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+
+                const cur = data.current || {};
+                const wInfo = getWmoWeatherInfo(cur.weather_code);
+                const iconBox = document.getElementById('meteo-current-icon');
+                if (iconBox) {
+                    iconBox.innerHTML = `<i class="fa-solid ${wInfo.icon} ${wInfo.color}"></i>`;
+                }
+                document.getElementById('meteo-current-temp').textContent = `${Math.round(Number(cur.temperature_2m) || 0)}°C`;
+                document.getElementById('meteo-current-desc').textContent = wInfo.label;
+                document.getElementById('meteo-current-rain').textContent = `${(Number(cur.precipitation) || 0).toFixed(1)} mm`;
+                document.getElementById('meteo-current-wind').textContent = `${Math.round(Number(cur.wind_speed_10m) || 0)} km/h`;
+                document.getElementById('meteo-current-humidity').textContent = `${Math.round(Number(cur.relative_humidity_2m) || 0)}%`;
+
+                const daily = data.daily || {};
+                const times = Array.isArray(daily.time) ? daily.time : [];
+                const yesterdayRain = Number(daily.precipitation_sum?.[0]) || 0;
+                const todayRain = Number(daily.precipitation_sum?.[1]) || 0;
+                const rain48 = yesterdayRain + todayRain;
+
+                const rain48El = document.getElementById('meteo-rain-48h');
+                const trailBadge = document.getElementById('meteo-trail-badge');
+                const trailAdvice = document.getElementById('meteo-trail-advice');
+                if (rain48El) rain48El.textContent = `${rain48.toFixed(1)} mm`;
+
+                if (trailBadge && trailAdvice) {
+                    if (rain48 >= 15) {
+                        trailBadge.textContent = 'Fango Pesante & Guadi Alti';
+                        trailBadge.className = 'text-lg font-black text-amber-400';
+                        trailAdvice.textContent = 'Molta acqua nelle ultime 48h: tratti fangosi impegnativi, consigliate gomme artigliate e verricello.';
+                    } else if (rain48 >= 3) {
+                        trailBadge.textContent = 'Terreno Umido / Top Grip';
+                        trailBadge.className = 'text-lg font-black text-sky-400';
+                        trailAdvice.textContent = 'Zero polvere e fango divertente nei boschi: condizioni ideali per il giro in quad.';
+                    } else {
+                        trailBadge.textContent = 'Asciutto & Compatto';
+                        trailBadge.className = 'text-lg font-black text-emerald-400';
+                        trailAdvice.textContent = 'Sentieri asciutti e scorrevoli. Attenzione solo a eventuale polvere nei tratti sterrati.';
+                    }
+                }
+
+                // Render next 7 days (skip index 0 which is past_days=1)
+                const grid = document.getElementById('meteo-7days-grid');
+                if (grid) {
+                    const dayNames = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+                    const cards = [];
+                    for (let i = 1; i < times.length && cards.length < 7; i++) {
+                        const dateStr = times[i];
+                        const dObj = new Date(dateStr + 'T12:00:00');
+                        const dayLabel = i === 1 ? 'Oggi' : `${dayNames[dObj.getDay()]} ${String(dObj.getDate()).padStart(2, '0')}/${String(dObj.getMonth() + 1).padStart(2, '0')}`;
+                        const info = getWmoWeatherInfo(daily.weather_code?.[i]);
+                        const tMax = Math.round(Number(daily.temperature_2m_max?.[i]) || 0);
+                        const tMin = Math.round(Number(daily.temperature_2m_min?.[i]) || 0);
+                        const pSum = Number(daily.precipitation_sum?.[i]) || 0;
+                        const pProb = Math.round(Number(daily.precipitation_probability_max?.[i]) || 0);
+                        const wMax = Math.round(Number(daily.wind_speed_10m_max?.[i]) || 0);
+
+                        cards.push(`
+                            <div class="bg-mud-950 border ${i === 1 ? 'border-sky-500/50' : 'border-stone-800'} rounded-2xl p-3 flex flex-col items-center text-center justify-between gap-2">
+                                <span class="text-[11px] font-black ${i === 1 ? 'text-sky-400' : 'text-stone-300'}">${escapeHtml(dayLabel)}</span>
+                                <div class="w-10 h-10 rounded-xl bg-mud-900 border border-stone-800 flex items-center justify-center text-lg">
+                                    <i class="fa-solid ${info.icon} ${info.color}"></i>
+                                </div>
+                                <span class="text-[10px] text-stone-400 leading-tight min-h-[26px] flex items-center">${escapeHtml(info.label)}</span>
+                                <div class="text-xs font-black">
+                                    <span class="text-white">${tMax}°</span>
+                                    <span class="text-stone-500 mx-0.5">/</span>
+                                    <span class="text-sky-300">${tMin}°</span>
+                                </div>
+                                <div class="w-full pt-1.5 border-t border-stone-800/80 text-[10px] text-stone-400 space-y-0.5">
+                                    <div class="flex items-center justify-between">
+                                        <span><i class="fa-solid fa-droplet text-sky-400 mr-1"></i>${pProb}%</span>
+                                        <span class="text-stone-300 font-bold">${pSum.toFixed(1)}mm</span>
+                                    </div>
+                                    <div class="text-[9px] text-stone-500">Vento max ${wMax} km/h</div>
+                                </div>
+                            </div>
+                        `);
+                    }
+                    grid.innerHTML = cards.join('');
+                }
+            } catch (err) {
+                console.warn('Meteo fetch error:', err);
+            }
+        }
+
+        function refreshRadarMapSize() {
+            if (!meteoRadarMapInstance) return;
+            setTimeout(() => {
+                meteoRadarMapInstance.invalidateSize({ animate: false });
+                meteoRadarMapInstance.setView([currentMeteoTarget.lat, currentMeteoTarget.lng], meteoRadarMapInstance.getZoom() || 8);
+            }, 90);
+            setTimeout(() => {
+                meteoRadarMapInstance?.invalidateSize({ animate: false });
+            }, 350);
+        }
+
+        async function initOrCenterRadarMap(lat, lng, label) {
+            const mapEl = document.getElementById('meteo-radar-map');
+            if (!mapEl || typeof L === 'undefined') return;
+
+            if (!meteoRadarMapInstance) {
+                meteoRadarMapInstance = L.map('meteo-radar-map', {
+                    zoomControl: true,
+                    attributionControl: true
+                }).setView([lat, lng], 8);
+
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                    maxZoom: 18,
+                    attribution: 'Tiles &copy; Esri'
+                }).addTo(meteoRadarMapInstance);
+
+                meteoRadarMarkerInstance = L.marker([lat, lng]).addTo(meteoRadarMapInstance);
+                if (label) meteoRadarMarkerInstance.bindPopup(`<strong>${escapeHtml(label)}</strong>`).openPopup();
+
+                await loadRainViewerRadarFrames();
+            } else {
+                meteoRadarMapInstance.setView([lat, lng], meteoRadarMapInstance.getZoom() || 8);
+                if (meteoRadarMarkerInstance) {
+                    meteoRadarMarkerInstance.setLatLng([lat, lng]);
+                    if (label) meteoRadarMarkerInstance.bindPopup(`<strong>${escapeHtml(label)}</strong>`);
+                }
+            }
+            refreshRadarMapSize();
+        }
+
+        async function loadRainViewerRadarFrames() {
+            if (!meteoRadarMapInstance) return;
+            try {
+                const resp = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                const rv = await resp.json();
+                const past = Array.isArray(rv?.radar?.past) ? rv.radar.past : [];
+                const nowcast = Array.isArray(rv?.radar?.nowcast) ? rv.radar.nowcast : [];
+                const host = rv?.host || 'https://tilecache.rainviewer.com';
+                const frames = [...past.slice(-6), ...nowcast.slice(0, 3)];
+                if (!frames.length) return;
+
+                meteoRadarLayers.forEach(layer => meteoRadarMapInstance.removeLayer(layer));
+                meteoRadarLayers = [];
+                meteoRadarFrames = frames;
+
+                frames.forEach((f, idx) => {
+                    const layer = L.tileLayer(`${host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+                        opacity: idx === frames.length - 1 ? 0.65 : 0,
+                        zIndex: 100 + idx
+                    });
+                    layer.addTo(meteoRadarMapInstance);
+                    meteoRadarLayers.push(layer);
+                });
+
+                meteoRadarFrameIdx = frames.length - 1;
+                showRadarFrame(meteoRadarFrameIdx);
+                startRadarAnimationLoop();
+            } catch (e) {
+                console.warn('RainViewer radar error:', e);
+            }
+        }
+
+        function showRadarFrame(idx) {
+            if (!meteoRadarLayers.length) return;
+            meteoRadarFrameIdx = (idx + meteoRadarLayers.length) % meteoRadarLayers.length;
+            meteoRadarLayers.forEach((layer, i) => {
+                layer.setOpacity(i === meteoRadarFrameIdx ? 0.68 : 0);
+            });
+            const frame = meteoRadarFrames[meteoRadarFrameIdx];
+            const timeLabel = document.getElementById('radar-frame-time');
+            if (frame && timeLabel) {
+                const d = new Date(frame.time * 1000);
+                const hh = String(d.getHours()).padStart(2, '0');
+                const mm = String(d.getMinutes()).padStart(2, '0');
+                const isForecast = (frame.time * 1000) > Date.now();
+                timeLabel.textContent = `${hh}:${mm}${isForecast ? ' (Prev.)' : ' Live'}`;
+            }
+        }
+
+        function startRadarAnimationLoop() {
+            if (meteoRadarTimer) clearInterval(meteoRadarTimer);
+            meteoRadarTimer = setInterval(() => {
+                if (!meteoRadarPlaying) return;
+                if (document.getElementById('tab-meteo')?.classList.contains('hidden')) return;
+                showRadarFrame(meteoRadarFrameIdx + 1);
+            }, 900);
+        }
+
+        function toggleRadarAnimation() {
+            meteoRadarPlaying = !meteoRadarPlaying;
+            const icon = document.getElementById('radar-play-icon');
+            const lbl = document.getElementById('radar-play-label');
+            if (icon) icon.className = meteoRadarPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+            if (lbl) lbl.textContent = meteoRadarPlaying ? 'Pausa' : 'Play';
         }
 
         // ==================== RADIO SQUADRA (CHAT) ====================
@@ -6172,6 +6933,10 @@ var pendingRideAttachment = window.pendingRideAttachment || null;
             renderGarageTab();
             if (document.getElementById('tab-map')?.classList.contains('hidden') === false) {
                 initOrUpdateFriendsMap();
+            }
+            if (document.getElementById('tab-meteo')?.classList.contains('hidden') === false) {
+                renderMeteoQuickPlaces();
+                refreshRadarMapSize();
             }
         }
 
