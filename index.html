@@ -566,6 +566,24 @@ window.addEventListener('DOMContentLoaded', caricaDaGitHub);
         </div>
     </div>
 
+    <!-- ==================== MODALE MAPPA A SCHERMO INTERO ==================== -->
+    <div id="map-fullscreen-modal" data-modal="true" style="z-index: 10060;"
+         class="fixed inset-0 hidden flex-col bg-mud-950/95 backdrop-blur-md p-3 sm:p-5">
+        <div class="flex items-center justify-between gap-3 pb-3 border-b border-stone-800 shrink-0">
+            <div class="min-w-0">
+                <span class="text-[10px] font-black uppercase tracking-wider text-quad-400">Vista Schermo Intero</span>
+                <h3 id="map-fullscreen-title" class="text-sm sm:text-lg font-black text-white truncate">Mappa GRUPPOQUAD</h3>
+            </div>
+            <button type="button" onclick="closeMapFullscreenModal()"
+                    class="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-quad-600 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0">
+                <i class="fa-solid fa-compress"></i>
+                <span>Chiudi</span>
+            </button>
+        </div>
+
+        <div id="map-fullscreen-canvas" class="flex-1 w-full rounded-2xl overflow-hidden border border-stone-700 bg-mud-900 mt-3 min-h-[300px]"></div>
+    </div>
+
 <!-- ==================== MODALE ANTEPRIMA IMMAGINE A SCHERMO INTERO ==================== -->
     <div id="ride-image-lightbox" data-modal="true" style="z-index: 10050;" onclick="closeRideImageLightbox()"
          class="fixed inset-0 hidden items-center justify-center bg-black/95 backdrop-blur-md p-3 sm:p-6 cursor-zoom-out">
@@ -4278,6 +4296,134 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             showToast('Tutti i link social sono stati aggiornati e sincronizzati su Cloud Live!');
         }
 
+
+        // ==================== GESTIONE MAPPE A SCHERMO INTERO ====================
+        let fullscreenMapInstance = null;
+        let fullscreenRadarLayers = [];
+        let fullscreenRadarTimer = null;
+
+        function openMapFullscreen(mode = 'friends', centerLat = 45.3541, centerLng = 10.7336, zoom = 11, titleText = 'Mappa GRUPPOQUAD') {
+            if (typeof L === 'undefined') return;
+            const modal = document.getElementById('map-fullscreen-modal');
+            const canvas = document.getElementById('map-fullscreen-canvas');
+            const titleEl = document.getElementById('map-fullscreen-title');
+            if (!modal || !canvas) return;
+
+            if (titleEl) titleEl.textContent = titleText;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            if (fullscreenMapInstance) {
+                fullscreenMapInstance.remove();
+                fullscreenMapInstance = null;
+            }
+            if (fullscreenRadarTimer) {
+                clearInterval(fullscreenRadarTimer);
+                fullscreenRadarTimer = null;
+            }
+            fullscreenRadarLayers = [];
+
+            fullscreenMapInstance = L.map(canvas, { zoomControl: true }).setView([Number(centerLat) || 45.3541, Number(centerLng) || 10.7336], Number(zoom) || 11);
+
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri',
+                maxZoom: 18
+            }).addTo(fullscreenMapInstance);
+
+            const me = typeof getCurrentPilot === 'function' ? getCurrentPilot() : null;
+
+            if (mode === 'friends' && Array.isArray(pilots)) {
+                pilots.forEach(pilot => {
+                    const lat = Number(pilot.lat);
+                    const lng = Number(pilot.lng);
+                    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+                    const veh = typeof getPilotActiveVehicle === 'function' ? getPilotActiveVehicle(pilot) : null;
+                    const photoSrc = (veh && veh.photo) ? veh.photo : window.FALLBACK_QUAD_SVG;
+                    const isMe = me && pilot.id === me.id;
+                    const icon = L.divIcon({
+                        className: '',
+                        html: `<div class="${isMe ? 'home-gps-marker' : 'custom-quad-marker'} w-12 h-12 overflow-hidden p-0.5"><img src="${escapeHtml(photoSrc)}" onerror="this.onerror=null; this.src=FALLBACK_QUAD_SVG;" class="w-full h-full object-cover rounded-full" alt="${escapeHtml(pilot.name)}"></div>`,
+                        iconSize: [48, 48],
+                        iconAnchor: [24, 24]
+                    });
+                    L.marker([lat, lng], { icon })
+                        .addTo(fullscreenMapInstance)
+                        .bindPopup(`<strong>${escapeHtml(pilot.name)}</strong><br>${escapeHtml(veh?.model || '')}<br>${escapeHtml(pilot.city || '')}`);
+                });
+            } else if (mode === 'home') {
+                L.marker([Number(centerLat) || 45.3541, Number(centerLng) || 10.7336])
+                    .addTo(fullscreenMapInstance)
+                    .bindPopup(`<strong>${escapeHtml(me?.city || 'Punto Casa')}</strong>`)
+                    .openPopup();
+            } else if (mode === 'radar') {
+                L.marker([Number(centerLat) || 45.3541, Number(centerLng) || 10.7336])
+                    .addTo(fullscreenMapInstance)
+                    .bindPopup(`<strong>${escapeHtml(titleText)}</strong>`);
+                attachFullscreenRadarOverlay();
+            }
+
+            setTimeout(() => {
+                if (fullscreenMapInstance) fullscreenMapInstance.invalidateSize({ animate: false });
+            }, 100);
+        }
+
+        async function attachFullscreenRadarOverlay() {
+            if (!fullscreenMapInstance) return;
+            try {
+                const resp = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                const rv = await resp.json();
+                const past = Array.isArray(rv?.radar?.past) ? rv.radar.past : [];
+                const nowcast = Array.isArray(rv?.radar?.nowcast) ? rv.radar.nowcast : [];
+                const host = rv?.host || 'https://tilecache.rainviewer.com';
+                const frames = [...past.slice(-6), ...nowcast.slice(0, 3)];
+                if (!frames.length || !fullscreenMapInstance) return;
+
+                frames.forEach((f, idx) => {
+                    const layer = L.tileLayer(`${host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+                        opacity: idx === frames.length - 1 ? 0.68 : 0,
+                        zIndex: 100 + idx
+                    });
+                    layer.addTo(fullscreenMapInstance);
+                    fullscreenRadarLayers.push(layer);
+                });
+
+                let idx = fullscreenRadarLayers.length - 1;
+                fullscreenRadarTimer = setInterval(() => {
+                    if (!fullscreenMapInstance || !fullscreenRadarLayers.length) return;
+                    idx = (idx + 1) % fullscreenRadarLayers.length;
+                    fullscreenRadarLayers.forEach((l, i) => l.setOpacity(i === idx ? 0.68 : 0));
+                }, 900);
+            } catch (e) {
+                console.warn('Radar fullscreen warning:', e);
+            }
+        }
+
+        function closeMapFullscreenModal() {
+            const modal = document.getElementById('map-fullscreen-modal');
+            if (fullscreenRadarTimer) {
+                clearInterval(fullscreenRadarTimer);
+                fullscreenRadarTimer = null;
+            }
+            fullscreenRadarLayers = [];
+            if (fullscreenMapInstance) {
+                fullscreenMapInstance.remove();
+                fullscreenMapInstance = null;
+            }
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const fsModal = document.getElementById('map-fullscreen-modal');
+                if (fsModal && !fsModal.classList.contains('hidden')) {
+                    closeMapFullscreenModal();
+                }
+            }
+        });
+
         // ==================== MAPPA AMICI ====================
         function initOrUpdateFriendsMap() {
             const me = getCurrentPilot();
@@ -4300,6 +4446,14 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom',
                     maxZoom: 18
                 }).addTo(quadMapInstance);
+            }
+
+            if (!quadMapInstance.__fsBound) {
+                quadMapInstance.__fsBound = true;
+                quadMapInstance.on('click', () => {
+                    const c = quadMapInstance.getCenter();
+                    openMapFullscreen('friends', c.lat, c.lng, quadMapInstance.getZoom(), 'Mappa Amici — Schermo Intero');
+                });
             }
 
             // Leaflet deve ricalcolare le dimensioni dopo che la scheda nascosta diventa visibile.
@@ -5621,6 +5775,14 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 meteoRadarMarkerInstance = L.marker([lat, lng]).addTo(meteoRadarMapInstance);
                 if (label) meteoRadarMarkerInstance.bindPopup(`<strong>${escapeHtml(label)}</strong>`).openPopup();
 
+                if (!meteoRadarMapInstance.__fsBound) {
+                    meteoRadarMapInstance.__fsBound = true;
+                    meteoRadarMapInstance.on('click', () => {
+                        const c = meteoRadarMapInstance.getCenter();
+                        openMapFullscreen('radar', c.lat, c.lng, meteoRadarMapInstance.getZoom(), `Radar Precipitazioni — ${currentMeteoTarget.name}`);
+                    });
+                }
+
                 await loadRainViewerRadarFrames();
             } else {
                 meteoRadarMapInstance.setView([lat, lng], meteoRadarMapInstance.getZoom() || 8);
@@ -6076,6 +6238,13 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     maxZoom: 18
                 }).addTo(homeMapInstance);
                 homeMarkerInstance = L.marker([lat, lng]).addTo(homeMapInstance);
+                if (!homeMapInstance.__fsBound) {
+                    homeMapInstance.__fsBound = true;
+                    homeMapInstance.on('click', () => {
+                        const c = homeMapInstance.getCenter();
+                        openMapFullscreen('home', c.lat, c.lng, homeMapInstance.getZoom(), `Punto GPS Casa (${me.city || ''})`);
+                    });
+                }
             } else {
                 homeMapInstance.invalidateSize();
                 homeMapInstance.setView([lat, lng], 12);
