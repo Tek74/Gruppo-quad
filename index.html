@@ -1100,7 +1100,7 @@ body {
                         <i class="fa-solid fa-warehouse mr-1.5"></i>Profilo & GPS
                     </button>
                     <button type="button" data-tab="gpspro" onclick="switchTab('gpspro')" class="nav-tab-btn px-3.5 py-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-black transition cursor-pointer">
-                        <i class="fa-solid fa-route mr-1.5"></i>QUAD GPS PRO
+                        <i class="fa-solid fa-route mr-1.5"></i>GQ PRO
                     </button>
                 </nav>
 
@@ -2120,7 +2120,7 @@ body {
                 </div>
             </div>
 
-            <!-- ==================== QUAD GPS PRO - MODULO SEPARATO ==================== -->
+            <!-- ==================== GQ PRO - MODULO SEPARATO ==================== -->
             <section id="tab-gpspro" class="tab-content hidden space-y-6">
                 <div class="relative overflow-hidden rounded-3xl border border-amber-500/30 bg-gradient-to-br from-mud-900 via-mud-900 to-amber-950/30 p-5 sm:p-7">
                     <div class="absolute -right-10 -top-10 h-48 w-48 rounded-full bg-amber-500/10 blur-3xl pointer-events-none"></div>
@@ -2184,7 +2184,7 @@ body {
                             </div>
                         </div>
                         <div class="rounded-3xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-2">
-                            <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Piani QUAD GPS PRO previsti</h3>
+                            <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Piani GQ PRO previsti</h3>
                             <div class="flex justify-between text-xs text-stone-300"><span>Mensile</span><strong>offri a me un caffe 2€</strong></div>
                             <div class="flex justify-between text-xs text-stone-300"><span>Annuale</span><strong>offri a me una birra 7€</strong></div>
                             <div class="flex justify-between text-xs text-stone-300"><span>A vita</span><strong>offri a me una pizza 15€</strong></div>
@@ -7910,7 +7910,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         });
 
 
-        // ==================== QUAD GPS PRO - TRACKER PERSONALE (FASE 1) ====================
+        // ==================== GQ PRO - TRACKER PERSONALE (FASE 1) ====================
         let gpsProWatchId = null;
         let gpsProMapInstance = null;
         let gpsProTrackLine = null;
@@ -8177,7 +8177,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 const ele = point.altitude === null ? '' : `<ele>${Number(point.altitude).toFixed(1)}</ele>`;
                 return `<trkpt lat="${Number(point.lat)}" lon="${Number(point.lng)}">${ele}<time>${new Date(point.timestamp).toISOString()}</time></trkpt>`;
             }).join('');
-            const gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="GRUPPO QUAD ITALIA - QUAD GPS PRO" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xmlEscape(track.title || 'Percorso GPS')}</name><trkseg>${points}</trkseg></trk></gpx>`;
+            const gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="GRUPPO QUAD ITALIA - GQ PRO" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${xmlEscape(track.title || 'Percorso GPS')}</name><trkseg>${points}</trkseg></trk></gpx>`;
             const blob = new Blob([gpx], { type: 'application/gpx+xml;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
