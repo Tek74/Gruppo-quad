@@ -2184,10 +2184,11 @@ body {
                             </div>
                         </div>
                         <div class="rounded-3xl border border-amber-500/20 bg-amber-500/5 p-4 space-y-2">
-                            <div class="rounded-3xl border border-emerald-500/20 bg-emerald-500/5 p-4 space-y-2">
-                            <h3 class="text-xs font-black uppercase tracking-wider text-emerald-300"><i class="fa-solid fa-heart mr-1"></i> Gratis per tutta la squadra</h3>
-                            <p class="text-xs leading-relaxed text-stone-300">QUAD GPS PRO e le funzioni del Gruppo Quad Italia sono gratuite per tutti i piloti. Nessun abbonamento, nessun periodo di prova e nessun pagamento richiesto.</p>
-
+                            <h3 class="text-xs font-black uppercase tracking-wider text-amber-300">Piani GQ PRO previsti</h3>
+                            <div class="flex justify-between text-xs text-stone-300"><span>Mensile</span><strong>offri a me un caffe 2€</strong></div>
+                            <div class="flex justify-between text-xs text-stone-300"><span>Annuale</span><strong>offri a me una birra 7€</strong></div>
+                            <div class="flex justify-between text-xs text-stone-300"><span>A vita</span><strong>offri a me una pizza 15€</strong></div>
+                            <p class="border-t border-amber-500/20 pt-2 text-[10px] text-stone-400">30 giorni di prova, una sola volta per account. Pagamenti e verifica PRO non sono ancora collegati: questi prezzi sono una proposta di progetto.</p>
                         </div>
                     </div>
                 </div>
@@ -7935,28 +7936,43 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
         }
 
+        let gpsProCurrentMarker = null;
+
         function initGpsProMap() {
             const el = document.getElementById('gpspro-map');
             const me = getCurrentPilot();
-            if (!el || !me) return;
+            if (!el) return;
             if (typeof L === 'undefined') {
                 el.innerHTML = '<div class="flex h-full items-center justify-center p-4 text-center text-xs text-red-300">Libreria mappa non disponibile. Ricarica l’app quando sei online.</div>';
                 return;
             }
+            const lat = Number(me?.lat) || 45.3541;
+            const lng = Number(me?.lng) || 10.7336;
             if (!gpsProMapInstance) {
-                const lat = Number(me.lat) || 45.3541;
-                const lng = Number(me.lng) || 10.7336;
+                el.innerHTML = '';
                 gpsProMapInstance = L.map(el, { preferCanvas: true }).setView([lat, lng], 13);
                 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                     maxZoom: 18,
                     attribution: 'Tiles &copy; Esri'
                 }).addTo(gpsProMapInstance);
                 gpsProTrackLine = L.polyline([], { color: '#f59e0b', weight: 5, opacity: 0.9 }).addTo(gpsProMapInstance);
-            } else {
-                setTimeout(() => gpsProMapInstance && gpsProMapInstance.invalidateSize(), 100);
+                gpsProCurrentMarker = L.circleMarker([lat, lng], {
+                    radius: 8,
+                    color: '#ffffff',
+                    weight: 2,
+                    fillColor: '#10b981',
+                    fillOpacity: 1
+                }).addTo(gpsProMapInstance).bindPopup('Posizione iniziale');
             }
+            [80, 250, 600, 1100].forEach(delay => setTimeout(() => {
+                if (gpsProMapInstance && document.getElementById('tab-gpspro')?.classList.contains('hidden') === false) {
+                    gpsProMapInstance.invalidateSize({ animate: false, pan: false });
+                }
+            }, delay));
             if (gpsProTrackLine && gpsProTrackPoints.length) {
+                const lastPt = gpsProTrackPoints[gpsProTrackPoints.length - 1];
                 gpsProTrackLine.setLatLngs(gpsProTrackPoints.map(p => [p.lat, p.lng]));
+                if (gpsProCurrentMarker && lastPt) gpsProCurrentMarker.setLatLng([lastPt.lat, lastPt.lng]);
                 gpsProMapInstance.fitBounds(gpsProTrackLine.getBounds(), { padding: [24, 24] });
             }
         }
@@ -8014,7 +8030,13 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     if (point.speed !== null) gpsProLastSpeedKmh = point.speed * 3.6;
                     if (gpsProTrackLine) {
                         gpsProTrackLine.addLatLng([lat, lng]);
-                        if (gpsProTrackPoints.length === 1 && gpsProMapInstance) gpsProMapInstance.setView([lat, lng], 16);
+                        if (gpsProCurrentMarker) {
+                            gpsProCurrentMarker.setLatLng([lat, lng]).setPopupContent('Posizione attuale GPS');
+                        }
+                        if (gpsProMapInstance) {
+                            if (gpsProTrackPoints.length === 1) gpsProMapInstance.setView([lat, lng], 16);
+                            else gpsProMapInstance.panTo([lat, lng], { animate: true });
+                        }
                     }
                     setGpsProStatus('Registrazione attiva', 'text-emerald-300');
                     updateGpsProTrackerUI();
