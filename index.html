@@ -7948,9 +7948,9 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 const lat = Number(me.lat) || 45.3541;
                 const lng = Number(me.lng) || 10.7336;
                 gpsProMapInstance = L.map(el, { preferCanvas: true }).setView([lat, lng], 13);
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap'
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                    maxZoom: 18,
+                    attribution: 'Tiles &copy; Esri'
                 }).addTo(gpsProMapInstance);
                 gpsProTrackLine = L.polyline([], { color: '#f59e0b', weight: 5, opacity: 0.9 }).addTo(gpsProMapInstance);
             } else {
