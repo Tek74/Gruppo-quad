@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="it" class="dark">
 <head>
@@ -2127,7 +2128,7 @@ body {
                     <div class="relative flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <div class="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-amber-300">
-                                <i class="fa-solid fa-satellite-dish"></i> Modulo Premium
+                                <i class="fa-solid fa-satellite-dish"></i> Modulo gratuito
                             </div>
                             <h2 class="mt-3 text-2xl sm:text-3xl font-black text-white">QUAD GPS <span class="text-amber-400">PRO</span></h2>
                             <p class="mt-1 max-w-2xl text-sm text-stone-300">Registra i tuoi giri, conserva le tracce e preparati a condividere le uscite con tutta la squadra.</p>
@@ -2136,7 +2137,7 @@ body {
                     </div>
                     <div class="relative mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <div class="rounded-2xl border border-stone-700 bg-black/20 p-3"><i class="fa-solid fa-location-crosshairs text-amber-400"></i><p class="mt-1 text-xs font-bold text-white">Tracker personale</p><p class="text-[10px] text-stone-400">GPS in primo piano</p></div>
-                        <div class="rounded-2xl border border-stone-700 bg-black/20 p-3"><i class="fa-solid fa-people-group text-amber-400"></i><p class="mt-1 text-xs font-bold text-white">Uscite LIVE</p><p class="text-[10px] text-stone-400">Integrazione successiva</p></div>
+                        <div class="rounded-2xl border border-stone-700 bg-black/20 p-3"><i class="fa-solid fa-people-group text-amber-400"></i><p class="mt-1 text-xs font-bold text-white">Uscite LIVE</p><p class="text-[10px] text-stone-400">Condivisione con la squadra</p></div>
                         <div class="rounded-2xl border border-stone-700 bg-black/20 p-3"><i class="fa-solid fa-file-arrow-down text-amber-400"></i><p class="mt-1 text-xs font-bold text-white">File GPX</p><p class="text-[10px] text-stone-400">Esporta i tuoi giri</p></div>
                         <div class="rounded-2xl border border-stone-700 bg-black/20 p-3"><i class="fa-solid fa-chart-line text-amber-400"></i><p class="mt-1 text-xs font-bold text-white">Statistiche</p><p class="text-[10px] text-stone-400">Distanza e durata</p></div>
                     </div>
@@ -2168,14 +2169,27 @@ body {
                     </div>
 
                     <div class="xl:col-span-4 space-y-4">
-                        <div class="rounded-3xl border border-stone-800 bg-mud-900 p-4 sm:p-5 space-y-3">
-                            <h3 class="text-sm font-black text-white"><i class="fa-solid fa-people-group mr-2 text-amber-400"></i>Uscite LIVE di gruppo</h3>
-                            <p class="text-xs leading-relaxed text-stone-400">La mappa condivisa, la gestione del capogita e la posizione dei partecipanti saranno attivate dopo aver configurato il backend e le regole di accesso dedicate.</p>
-                            <div class="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-3">
-                                <p class="text-[11px] font-bold text-amber-300"><i class="fa-solid fa-lock mr-1"></i>Funzione in preparazione</p>
-                                <p class="mt-1 text-[10px] text-stone-400">La posizione non viene trasmessa né resa visibile agli altri piloti in questa versione.</p>
+                        <div class="rounded-3xl border border-emerald-500/25 bg-mud-900 p-4 sm:p-5 space-y-3">
+                            <h3 class="text-sm font-black text-white"><i class="fa-solid fa-tower-broadcast mr-2 text-emerald-400"></i>Uscite LIVE di gruppo</h3>
+                            <p class="text-xs leading-relaxed text-stone-400">Crea un'uscita e diventa capogita. Gli altri piloti potranno chiedere di partecipare; sarai tu ad approvare ogni richiesta.</p>
+                            <div class="space-y-2">
+                                <input id="gpspro-live-title" maxlength="70" placeholder="Nome uscita (es. Giro colline del Garda)" class="w-full rounded-xl border border-stone-700 bg-mud-950 px-3 py-2.5 text-sm text-white placeholder:text-stone-500">
+                                <input id="gpspro-live-area" maxlength="90" placeholder="Zona / punto di ritrovo (facoltativo)" class="w-full rounded-xl border border-stone-700 bg-mud-950 px-3 py-2.5 text-sm text-white placeholder:text-stone-500">
+                                <button type="button" onclick="gpsProCreateLiveSession()" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-3 text-xs font-black text-white"><i class="fa-solid fa-plus mr-1.5"></i>CREA USCITA LIVE</button>
                             </div>
-                            <button type="button" onclick="showToast('Le Uscite LIVE saranno attivate dopo la configurazione sicura del servizio.', true)" class="w-full rounded-xl border border-stone-700 bg-stone-800 px-4 py-3 text-xs font-bold text-stone-300"><i class="fa-solid fa-tower-broadcast mr-1.5"></i>LIVE gruppo – in arrivo</button>
+                            <div class="border-t border-stone-800 pt-3 space-y-2">
+                                <div class="flex items-center justify-between"><p class="text-xs font-bold text-white">Uscite attive</p><button type="button" onclick="gpsProRefreshLiveSessions()" class="text-[10px] font-bold text-emerald-300"><i class="fa-solid fa-rotate mr-1"></i>Aggiorna</button></div>
+                                <div id="gpspro-live-sessions" class="space-y-2"><p class="text-[11px] text-stone-500">Caricamento uscite LIVE…</p></div>
+                            </div>
+                            <div id="gpspro-live-detail" class="hidden border-t border-stone-800 pt-3 space-y-3">
+                                <div id="gpspro-live-detail-head"></div>
+                                <div id="gpspro-live-actions" class="flex flex-wrap gap-2"></div>
+                                <div id="gpspro-live-requests" class="space-y-2"></div>
+                                <div id="gpspro-live-sos" class="space-y-2"></div>
+                                <div id="gpspro-live-map" class="w-full h-[300px] rounded-2xl border border-stone-700 bg-mud-950 overflow-hidden"><div class="flex h-full items-center justify-center text-xs text-stone-500">La mappa LIVE apparirà quando ci saranno partecipanti che condividono la posizione.</div></div>
+                                <div id="gpspro-live-participants" class="space-y-1"></div>
+                            </div>
+                            <p class="text-[10px] leading-relaxed text-stone-500">La posizione viene condivisa solo dopo l'approvazione e il tuo consenso esplicito. Tieni aperta l'app durante la condivisione: il GPS in background non è ancora garantito su Android e iPhone.</p>
                         </div>
                         <div class="rounded-3xl border border-stone-800 bg-mud-900 p-4 sm:p-5 space-y-3">
                             <h3 class="text-sm font-black text-white"><i class="fa-solid fa-folder-open mr-2 text-amber-400"></i>Archivio dei miei percorsi</h3>
@@ -3860,6 +3874,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     initGpsProMap();
                     renderGpsProArchive();
                     updateGpsProTrackerUI();
+                    gpsProRefreshLiveSessions();
+                    gpsProStartLivePolling();
                 }, 100);
             }
         }
@@ -7930,6 +7946,271 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
             return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
         }
+
+        // ==================== QUAD GPS PRO - LIVE DI GRUPPO ====================
+        // Le sessioni LIVE usano un ramo dedicato: /gruppoquad_state/gpsLive
+        // Ogni pilota può creare una sessione; il capogita approva manualmente le richieste.
+        const GPSPRO_LIVE_ENDPOINT = `${FIREBASE_RTDB_URL}/gruppoquad_state/gpsLive`;
+        let gpsProLiveSessions = {};
+        let gpsProLiveSelectedId = null;
+        let gpsProLiveWatchId = null;
+        let gpsProLivePublishTimer = null;
+        let gpsProLiveMap = null;
+        let gpsProLiveMarkers = {};
+        let gpsProLiveSOSMarker = null;
+        let gpsProLiveRefreshTimer = null;
+
+        function gpsProLivePilotKey(id) {
+            return String(id || '').replace(/[.#$\[\]\/]/g, '_');
+        }
+        function gpsProLiveSessionUrl(id) {
+            return `${GPSPRO_LIVE_ENDPOINT}/${encodeURIComponent(id)}.json`;
+        }
+        async function gpsProLiveRequest(url, method='GET', body=null) {
+            const options = { method, cache:'no-store', headers:{} };
+            if (body !== null) { options.headers['Content-Type']='application/json'; options.body=JSON.stringify(body); }
+            const response = await fetch(url, options);
+            if (!response.ok) throw new Error(`Firebase HTTP ${response.status}`);
+            return method === 'DELETE' ? null : await response.json();
+        }
+        function gpsProLiveMySessionRole(session) {
+            const me = getCurrentPilot();
+            if (!me || !session) return 'none';
+            if (String(session.leaderId) === String(me.id)) return 'leader';
+            const key = gpsProLivePilotKey(me.id);
+            const request = session.requests?.[key];
+            if (request?.status === 'approved') return 'approved';
+            if (request?.status === 'pending') return 'pending';
+            return 'none';
+        }
+        async function gpsProCreateLiveSession() {
+            const me = getCurrentPilot();
+            if (!me) return showToast('Accedi prima di creare un’uscita LIVE.', true);
+            const title = (document.getElementById('gpspro-live-title')?.value || '').trim();
+            const area = (document.getElementById('gpspro-live-area')?.value || '').trim();
+            if (!title) return showToast('Inserisci il nome dell’uscita.', true);
+            const id = `live_${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+            const session = { id, title, area, leaderId:String(me.id), leaderName:me.name || me.nickname || 'Capogita', status:'active', createdAt:Date.now(), requests:{}, participants:{} };
+            try {
+                await gpsProLiveRequest(gpsProLiveSessionUrl(id), 'PUT', session);
+                document.getElementById('gpspro-live-title').value='';
+                document.getElementById('gpspro-live-area').value='';
+                gpsProLiveSelectedId=id;
+                showToast('Uscita LIVE creata: sei il capogita.');
+                await gpsProRefreshLiveSessions();
+            } catch (e) { console.error(e); showToast('Non riesco a creare l’uscita LIVE. Riprova quando sei online.', true); }
+        }
+        async function gpsProRefreshLiveSessions() {
+            const list = document.getElementById('gpspro-live-sessions');
+            if (!list) return;
+            try {
+                const data = await gpsProLiveRequest(`${GPSPRO_LIVE_ENDPOINT}.json?_t=${Date.now()}`);
+                gpsProLiveSessions = data && typeof data === 'object' ? data : {};
+                const active = Object.values(gpsProLiveSessions).filter(x => x && x.status === 'active').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+                if (!active.length) {
+                    list.innerHTML='<p class="text-[11px] text-stone-500">Nessuna uscita LIVE attiva al momento.</p>';
+                    document.getElementById('gpspro-live-detail')?.classList.add('hidden');
+                    gpsProLiveSelectedId=null;
+                    return;
+                }
+                list.innerHTML=active.map(session => {
+                    const count=Object.values(session.participants||{}).filter(p=>p && p.sharing).length;
+                    const isMine=String(session.leaderId)===String(getCurrentPilot()?.id);
+                    return `<button type="button" onclick="gpsProOpenLiveSession('${escapeHtml(session.id)}')" class="w-full text-left rounded-xl border ${session.id===gpsProLiveSelectedId?'border-emerald-400 bg-emerald-500/10':'border-stone-700 bg-mud-950'} p-3"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-white">${escapeHtml(session.title||'Uscita LIVE')}</span><span class="text-[9px] font-black uppercase text-emerald-300">LIVE</span></div><p class="mt-1 text-[10px] text-stone-400">${escapeHtml(session.area||'Zona non indicata')} · Capogita: ${escapeHtml(session.leaderName||'Pilota')} · ${count} in mappa${isMine?' · La tua uscita':''}</p></button>`;
+                }).join('');
+                if (gpsProLiveSelectedId && gpsProLiveSessions[gpsProLiveSelectedId]?.status==='active') await gpsProRenderLiveDetail(gpsProLiveSessions[gpsProLiveSelectedId]);
+                else if (active.length===1 && gpsProLiveMySessionRole(active[0])!=='none') await gpsProOpenLiveSession(active[0].id);
+            } catch (e) {
+                console.warn('GPS LIVE refresh:',e);
+                list.innerHTML='<p class="text-[11px] text-red-300">Impossibile caricare le uscite. Controlla la connessione.</p>';
+            }
+        }
+        async function gpsProOpenLiveSession(id) {
+            gpsProLiveSelectedId=id;
+            try {
+                const session=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);
+                if (!session || session.status!=='active') { showToast('Questa uscita LIVE non è più attiva.',true); return gpsProRefreshLiveSessions(); }
+                gpsProLiveSessions[id]=session;
+                await gpsProRenderLiveDetail(session);
+                const detail=document.getElementById('gpspro-live-detail'); if(detail) detail.classList.remove('hidden');
+                await gpsProRefreshLiveSessionsListOnly();
+            } catch(e) { showToast('Non riesco ad aprire questa uscita LIVE.',true); }
+        }
+        async function gpsProRefreshLiveSessionsListOnly() {
+            const list=document.getElementById('gpspro-live-sessions'); if(!list) return;
+            const active=Object.values(gpsProLiveSessions).filter(x=>x&&x.status==='active');
+            list.innerHTML=active.map(session=>`<button type="button" onclick="gpsProOpenLiveSession('${escapeHtml(session.id)}')" class="w-full text-left rounded-xl border ${session.id===gpsProLiveSelectedId?'border-emerald-400 bg-emerald-500/10':'border-stone-700 bg-mud-950'} p-3"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-white">${escapeHtml(session.title||'Uscita LIVE')}</span><span class="text-[9px] font-black text-emerald-300">LIVE</span></div><p class="mt-1 text-[10px] text-stone-400">${escapeHtml(session.area||'Zona non indicata')} · ${escapeHtml(session.leaderName||'Capogita')}</p></button>`).join('') || '<p class="text-[11px] text-stone-500">Nessuna uscita LIVE attiva.</p>';
+        }
+        async function gpsProRenderLiveDetail(session) {
+            const me=getCurrentPilot(); if(!me) return;
+            const role=gpsProLiveMySessionRole(session); const key=gpsProLivePilotKey(me.id);
+            const head=document.getElementById('gpspro-live-detail-head');
+            const actions=document.getElementById('gpspro-live-actions');
+            const requestsEl=document.getElementById('gpspro-live-requests');
+            if(!head||!actions||!requestsEl) return;
+            const sharing=!!session.participants?.[key]?.sharing;
+            head.innerHTML=`<div class="flex items-start justify-between gap-2"><div><p class="text-sm font-black text-white">${escapeHtml(session.title)}</p><p class="text-[10px] text-stone-400">${escapeHtml(session.area||'Zona non indicata')} · Capogita: ${escapeHtml(session.leaderName||'')}</p></div><span class="rounded-full bg-emerald-500/15 px-2 py-1 text-[9px] font-black text-emerald-300">USCITA ATTIVA</span></div>`;
+            actions.innerHTML=''; requestsEl.innerHTML='';
+            if(role==='none') actions.innerHTML=`<button type="button" onclick="gpsProRequestToJoin('${escapeHtml(session.id)}')" class="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-black text-white">CHIEDI DI PARTECIPARE</button>`;
+            if(role==='pending') actions.innerHTML='<p class="w-full rounded-xl bg-amber-500/10 p-3 text-[11px] font-bold text-amber-300">Richiesta inviata: attendi l’approvazione del capogita.</p>';
+            if(role==='approved') actions.innerHTML=`<button type="button" onclick="${sharing?'gpsProStopLiveSharing()':'gpsProStartLiveSharing()'}" class="flex-1 rounded-xl ${sharing?'bg-red-700':'bg-emerald-600'} px-3 py-2.5 text-xs font-black text-white">${sharing?'INTERROMPI CONDIVISIONE':'CONDIVIDI LA MIA POSIZIONE'}</button><button type="button" onclick="gpsProLeaveLiveSession()" class="rounded-xl bg-stone-700 px-3 py-2.5 text-xs font-bold text-white">ESCI</button>`;
+            if(role==='leader') {
+                actions.innerHTML=`<button type="button" onclick="${sharing?'gpsProStopLiveSharing()':'gpsProStartLiveSharing()'}" class="flex-1 rounded-xl ${sharing?'bg-red-700':'bg-emerald-600'} px-3 py-2.5 text-xs font-black text-white">${sharing?'INTERROMPI LA MIA CONDIVISIONE':'CONDIVIDI LA MIA POSIZIONE'}</button><button type="button" onclick="gpsProCloseLiveSession()" class="flex-1 rounded-xl bg-red-800 px-3 py-2.5 text-xs font-black text-white">TERMINA USCITA LIVE</button>`;
+                const pending=Object.entries(session.requests||{}).filter(([k,r])=>r?.status==='pending');
+                requestsEl.innerHTML=pending.length?'<p class="text-[11px] font-bold text-amber-300">Richieste da approvare</p>'+pending.map(([pilotKey,r])=>`<div class="flex items-center justify-between gap-2 rounded-xl border border-stone-700 bg-mud-950 p-2"><span class="text-xs text-white">${escapeHtml(r.name||'Pilota')}</span><span class="flex gap-1"><button onclick="gpsProDecideRequest('${escapeHtml(session.id)}','${escapeHtml(pilotKey)}',true)" class="rounded-lg bg-emerald-700 px-2 py-1 text-[10px] font-bold text-white">Accetta</button><button onclick="gpsProDecideRequest('${escapeHtml(session.id)}','${escapeHtml(pilotKey)}',false)" class="rounded-lg bg-red-800 px-2 py-1 text-[10px] font-bold text-white">Rifiuta</button></span></div>`).join(''):'<p class="text-[10px] text-stone-500">Nessuna richiesta in attesa.</p>';
+            } else if(role!=='pending') requestsEl.innerHTML='';
+            gpsProRenderLiveSOS(session, role);
+            await gpsProRenderLiveMap(session);
+            gpsProRenderLiveParticipants(session);
+            const detail=document.getElementById('gpspro-live-detail'); if(detail) detail.classList.remove('hidden');
+        }
+        // Avviso acustico SOS: viene riprodotto una sola volta per ogni nuovo allarme ricevuto.
+        let gpsProLiveSOSAudioContext = null;
+        const gpsProLiveSOSSeen = {};
+        function gpsProUnlockLiveSOSAudio() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!gpsProLiveSOSAudioContext) gpsProLiveSOSAudioContext = new AudioCtx();
+                if (gpsProLiveSOSAudioContext.state === 'suspended') gpsProLiveSOSAudioContext.resume().catch(()=>{});
+            } catch(e) {}
+        }
+        document.addEventListener('pointerdown', gpsProUnlockLiveSOSAudio, {once:true, passive:true});
+        function gpsProPlayLiveSOSSound() {
+            try {
+                gpsProUnlockLiveSOSAudio();
+                const ctx = gpsProLiveSOSAudioContext;
+                if (!ctx || ctx.state !== 'running') return;
+                const start = ctx.currentTime + 0.04;
+                [0, 0.34, 0.68].forEach((offset, index) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(index === 1 ? 660 : 880, start + offset);
+                    gain.gain.setValueAtTime(0.0001, start + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.22, start + offset + 0.025);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.19);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(start + offset); osc.stop(start + offset + 0.21);
+                });
+            } catch(e) {}
+        }
+        function gpsProCheckLiveSOSAlert(session, role) {
+            const me = getCurrentPilot();
+            if (!(role === 'leader' || role === 'approved') || !session?.sos?.active) return;
+            const sos = session.sos;
+            const key = String(sos.createdAt || '') + '|' + String(sos.pilotId || '');
+            const sessionKey = String(session.id || gpsProLiveSelectedId || 'live');
+            if (gpsProLiveSOSSeen[sessionKey] === key) return;
+            gpsProLiveSOSSeen[sessionKey] = key;
+            if (me && String(sos.pilotId) !== String(me.id)) {
+                gpsProPlayLiveSOSSound();
+                if (typeof showToast === 'function') showToast('ATTENZIONE: è stato ricevuto un SOS nella LIVE!', true);
+            }
+        }
+
+        function gpsProRenderLiveSOS(session, role) {
+            const el=document.getElementById('gpspro-live-sos'); if(!el) return;
+            const me=getCurrentPilot();
+            const allowed=role==='leader'||role==='approved';
+            const sos=session?.sos;
+            gpsProCheckLiveSOSAlert(session, role);
+            if(!allowed){el.innerHTML='';return;}
+            if(sos?.active){
+                const canResolve=me&&(String(sos.pilotId)===String(me.id)||role==='leader');
+                const mapsUrl=Number.isFinite(Number(sos.lat))&&Number.isFinite(Number(sos.lng))?`https://www.google.com/maps?q=${encodeURIComponent(sos.lat+','+sos.lng)}`:'';
+                el.innerHTML=`<div class="rounded-xl border-2 border-red-500 bg-red-950/80 p-3 space-y-2"><div class="flex items-center gap-2 text-sm font-black text-red-200"><i class="fa-solid fa-triangle-exclamation"></i> SOS ATTIVO</div><p class="text-xs font-bold text-white">${escapeHtml(sos.name||'Pilota')} ha richiesto aiuto.</p><p class="text-[10px] text-red-100">Ora: ${new Date(sos.createdAt||Date.now()).toLocaleTimeString('it-IT')}</p>${mapsUrl?`<a href="${mapsUrl}" target="_blank" rel="noopener" class="inline-block rounded-lg bg-red-700 px-3 py-2 text-xs font-bold text-white">VEDI POSIZIONE SOS</a>`:'<p class="text-[10px] text-red-100">Posizione non disponibile</p>'}${canResolve?'<button type="button" onclick="gpsProResolveLiveSOS()" class="w-full rounded-lg bg-stone-100 px-3 py-2 text-xs font-black text-red-900">EMERGENZA RIENTRATA</button>':''}</div>`;
+            } else {
+                el.innerHTML=`<button type="button" onclick="gpsProSendLiveSOS()" class="w-full rounded-xl border-2 border-red-500 bg-red-700 hover:bg-red-600 px-4 py-3 text-sm font-black tracking-wide text-white shadow-lg"><i class="fa-solid fa-triangle-exclamation mr-2"></i> SOS - CHIEDI AIUTO A TUTTI</button><p class="text-[10px] text-stone-500">L'allarme sarà visibile agli altri partecipanti della LIVE.</p>`;
+            }
+        }
+        async function gpsProSendLiveSOS() {
+            const me=getCurrentPilot(), id=gpsProLiveSelectedId;
+            if(!me||!id) return;
+            if(!confirm('Inviare un SOS a tutti i partecipanti di questa LIVE?')) return;
+            try {
+                const current=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);
+                if(!current||current.status!=='active') throw new Error('Uscita LIVE non attiva');
+                if(current.sos?.active) throw new Error('C’è già un SOS attivo in questa LIVE');
+                const key=gpsProLivePilotKey(me.id), participant=current.participants?.[key];
+                const publish=(lat,lng)=>gpsProUpdateLiveSession(id,s=>{s.sos={active:true,pilotId:String(me.id),name:me.name||me.nickname||'Pilota',lat:Number(lat),lng:Number(lng),createdAt:Date.now()};});
+                if(participant?.sharing&&Number.isFinite(Number(participant.lat))&&Number.isFinite(Number(participant.lng))) {
+                    await publish(participant.lat,participant.lng);
+                } else {
+                    if(!navigator.geolocation) throw new Error('GPS non disponibile su questo dispositivo');
+                    navigator.geolocation.getCurrentPosition(pos=>{publish(pos.coords.latitude,pos.coords.longitude).then(()=>showToast('SOS inviato a tutti i partecipanti.')).catch(e=>showToast(e.message||'Invio SOS non riuscito.',true));},err=>showToast('Non riesco a rilevare la posizione GPS. Attiva la posizione e riprova.',true),{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+                    return;
+                }
+                showToast('SOS inviato a tutti i partecipanti.');
+            } catch(e) { showToast(e.message||'Invio SOS non riuscito.',true); }
+        }
+        async function gpsProResolveLiveSOS() {
+            const me=getCurrentPilot(), id=gpsProLiveSelectedId; if(!me||!id) return;
+            if(!confirm('Confermi che l’emergenza è rientrata?')) return;
+            try {
+                await gpsProUpdateLiveSession(id,s=>{if(!s.sos?.active) return;if(String(s.sos.pilotId)!==String(me.id)&&String(s.leaderId)!==String(me.id))throw new Error('Solo chi ha lanciato l’SOS o il capogita può chiuderlo');s.sos={...s.sos,active:false,resolvedAt:Date.now(),resolvedBy:String(me.id)};});
+                showToast('SOS chiuso: emergenza segnalata come rientrata.');
+            } catch(e) { showToast(e.message||'Non riesco a chiudere l’SOS.',true); }
+        }
+
+        async function gpsProUpdateLiveSession(id, updater) {
+            const session=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);
+            if(!session||session.status!=='active') throw new Error('Uscita non attiva');
+            updater(session);
+            await gpsProLiveRequest(gpsProLiveSessionUrl(id),'PUT',session);
+            gpsProLiveSessions[id]=session;
+            await gpsProRenderLiveDetail(session);
+            await gpsProRefreshLiveSessionsListOnly();
+        }
+        async function gpsProRequestToJoin(id) {
+            const me=getCurrentPilot(); if(!me) return;
+            try { await gpsProUpdateLiveSession(id,s=>{ const k=gpsProLivePilotKey(me.id); s.requests=s.requests||{}; s.requests[k]={pilotId:String(me.id),name:me.name||me.nickname||'Pilota',status:'pending',requestedAt:Date.now()}; }); showToast('Richiesta inviata al capogita.'); }
+            catch(e){showToast('Invio richiesta non riuscito.',true);}
+        }
+        async function gpsProDecideRequest(id,pilotKey,approved) {
+            try { await gpsProUpdateLiveSession(id,s=>{ const r=s.requests?.[pilotKey]; if(!r)return; r.status=approved?'approved':'rejected'; r.decidedAt=Date.now(); if(approved){s.participants=s.participants||{};s.participants[pilotKey]={pilotId:r.pilotId,name:r.name,sharing:false,approvedAt:Date.now()};}else if(s.participants)delete s.participants[pilotKey]; }); showToast(approved?'Pilota ammesso all’uscita.':'Richiesta rifiutata.'); }
+            catch(e){showToast('Non riesco ad aggiornare la richiesta.',true);}
+        }
+        async function gpsProStartLiveSharing() {
+            const me=getCurrentPilot(), id=gpsProLiveSelectedId; if(!me||!id)return;
+            if(!navigator.geolocation)return showToast('GPS non disponibile su questo dispositivo.',true);
+            try {
+                await gpsProUpdateLiveSession(id,s=>{const k=gpsProLivePilotKey(me.id);if(String(s.leaderId)!==String(me.id) && s.requests?.[k]?.status!=='approved')throw new Error('Non sei stato ammesso');s.participants=s.participants||{};s.participants[k]={...(s.participants[k]||{}),pilotId:String(me.id),name:me.name||'Pilota',sharing:true,updatedAt:Date.now()};});
+                if(gpsProLiveWatchId!==null)navigator.geolocation.clearWatch(gpsProLiveWatchId);
+                gpsProLiveWatchId=navigator.geolocation.watchPosition(pos=>{
+                    const participant={pilotId:String(me.id),name:me.name||me.nickname||'Pilota',lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy,updatedAt:Date.now(),sharing:true};
+                    gpsProLivePublishPosition(id,me.id,participant);
+                },err=>showToast('Errore GPS: '+err.message,true),{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+                if(gpsProLivePublishTimer)clearInterval(gpsProLivePublishTimer);
+                gpsProLivePublishTimer=setInterval(()=>gpsProRefreshSelectedLive(),7000);
+                showToast('Condivisione posizione avviata.');
+            } catch(e){showToast(e.message||'Impossibile avviare la condivisione.',true);}
+        }
+        async function gpsProLivePublishPosition(id,pilotId,participant) {
+            try {
+                const s=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);
+                if(!s||s.status!=='active') return gpsProStopLiveSharing(false);
+                const k=gpsProLivePilotKey(pilotId);
+                if(String(s.leaderId)!==String(pilotId) && s.requests?.[k]?.status!=='approved') return gpsProStopLiveSharing(false);
+                // Aggiorna esclusivamente il nodo del singolo pilota: un PATCH sul
+                // nodo participants avrebbe sostituito l'intero elenco condiviso.
+                const participantUrl=`${gpsProLiveSessionUrl(id).replace(/\.json$/, '')}/participants/${encodeURIComponent(k)}.json`;
+                await gpsProLiveRequest(participantUrl,'PUT',participant);
+            } catch(e) { console.warn('GPS LIVE position publish:',e); }
+        }
+        async function gpsProStopLiveSharing(refresh=true) {
+            const me=getCurrentPilot(),id=gpsProLiveSelectedId;
+            if(gpsProLiveWatchId!==null&&navigator.geolocation){navigator.geolocation.clearWatch(gpsProLiveWatchId);gpsProLiveWatchId=null;}
+            if(gpsProLivePublishTimer){clearInterval(gpsProLivePublishTimer);gpsProLivePublishTimer=null;}
+            if(me&&id){try{await gpsProUpdateLiveSession(id,s=>{const k=gpsProLivePilotKey(me.id);if(s.participants?.[k]){s.participants[k].sharing=false;delete s.participants[k].lat;delete s.participants[k].lng;s.participants[k].updatedAt=Date.now();}});}catch(e){}}
+            if(refresh)showToast('Condivisione della posizione interrotta.');
+        }
+        async function gpsProLeaveLiveSession(){await gpsProStopLiveSharing(false);const me=getCurrentPilot(),id=gpsProLiveSelectedId;if(!me||!id)return;try{await gpsProUpdateLiveSession(id,s=>{const k=gpsProLivePilotKey(me.id);if(s.participants)delete s.participants[k];if(s.requests)delete s.requests[k];});gpsProLiveSelectedId=null;document.getElementById('gpspro-live-detail')?.classList.add('hidden');showToast('Hai lasciato l’uscita LIVE.');}catch(e){showToast('Uscita non riuscita.',true);}}
+        async function gpsProCloseLiveSession(){const id=gpsProLiveSelectedId,me=getCurrentPilot();if(!id||!me||!confirm('Terminare l’uscita LIVE? La condivisione si fermerà per tutti e le posizioni saranno cancellate.'))return;try{const s=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);if(String(s?.leaderId)!==String(me.id))throw new Error('Solo il capogita può terminare l’uscita');await gpsProLiveRequest(gpsProLiveSessionUrl(id),'DELETE');await gpsProStopLiveSharing(false);gpsProLiveSelectedId=null;document.getElementById('gpspro-live-detail')?.classList.add('hidden');showToast('Uscita LIVE terminata.');await gpsProRefreshLiveSessions();}catch(e){showToast(e.message||'Non riesco a terminare l’uscita.',true);}}
+        async function gpsProRefreshSelectedLive(){const id=gpsProLiveSelectedId;if(!id)return;try{const s=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);if(!s||s.status!=='active'){await gpsProStopLiveSharing(false);gpsProLiveSelectedId=null;return gpsProRefreshLiveSessions();}gpsProLiveSessions[id]=s;await gpsProRenderLiveDetail(s);}catch(e){}}
+        async function gpsProRenderLiveMap(session){const el=document.getElementById('gpspro-live-map');if(!el||typeof L==='undefined')return;const people=Object.values(session.participants||{}).filter(p=>p&&p.sharing&&Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lng)));if(!gpsProLiveMap){el.innerHTML='';gpsProLiveMap=L.map(el,{preferCanvas:true}).setView([45.3541,10.7336],10);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19}).addTo(gpsProLiveMap);}Object.keys(gpsProLiveMarkers).forEach(k=>{if(!people.some(p=>gpsProLivePilotKey(p.pilotId)===k)){gpsProLiveMap.removeLayer(gpsProLiveMarkers[k]);delete gpsProLiveMarkers[k];}});people.forEach(p=>{const k=gpsProLivePilotKey(p.pilotId);if(!gpsProLiveMarkers[k])gpsProLiveMarkers[k]=L.marker([p.lat,p.lng]).addTo(gpsProLiveMap);else gpsProLiveMarkers[k].setLatLng([p.lat,p.lng]);gpsProLiveMarkers[k].bindPopup(`<b>${escapeHtml(p.name||'Pilota')}</b><br><small>Aggiornato: ${new Date(p.updatedAt||Date.now()).toLocaleTimeString('it-IT')}</small>`);});const sos=session.sos?.active&&Number.isFinite(Number(session.sos.lat))&&Number.isFinite(Number(session.sos.lng))?session.sos:null;if(sos){const sosIcon=L.divIcon({className:'',html:'<div style="background:#dc2626;color:white;border:2px solid white;border-radius:999px;padding:5px 8px;font-weight:900;font-size:12px;box-shadow:0 2px 8px #0008">SOS</div>',iconSize:[42,30],iconAnchor:[21,15]});if(!gpsProLiveSOSMarker)gpsProLiveSOSMarker=L.marker([sos.lat,sos.lng],{icon:sosIcon,zIndexOffset:1000}).addTo(gpsProLiveMap);else gpsProLiveSOSMarker.setLatLng([sos.lat,sos.lng]);gpsProLiveSOSMarker.bindPopup(`<b style="color:#dc2626">SOS · ${escapeHtml(sos.name||'Pilota')}</b>`);}else if(gpsProLiveSOSMarker){gpsProLiveMap.removeLayer(gpsProLiveSOSMarker);gpsProLiveSOSMarker=null;}const mapPoints=people.map(p=>[p.lat,p.lng]);if(sos)mapPoints.push([sos.lat,sos.lng]);if(mapPoints.length){const bounds=L.latLngBounds(mapPoints);gpsProLiveMap.fitBounds(bounds,{padding:[25,25],maxZoom:15});}else if(!gpsProLiveMap._gpsEmptyShown){el.insertAdjacentHTML('beforeend','<div class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-stone-500">In attesa delle posizioni condivise…</div>');gpsProLiveMap._gpsEmptyShown=true;}setTimeout(()=>gpsProLiveMap.invalidateSize(),100);}
+        function gpsProRenderLiveParticipants(session){const el=document.getElementById('gpspro-live-participants');if(!el)return;const people=Object.values(session.participants||{});el.innerHTML='<p class="text-[11px] font-bold text-white">Partecipanti</p>'+(people.length?people.map(p=>`<div class="flex items-center justify-between rounded-lg bg-mud-950 px-3 py-2"><span class="text-[11px] text-stone-200">${escapeHtml(p.name||'Pilota')}</span><span class="text-[9px] font-bold ${p.sharing?'text-emerald-300':'text-stone-500'}">${p.sharing?'IN MAPPA':'NON CONDIVIDE'}</span></div>`).join(''):'<p class="text-[10px] text-stone-500">Ancora nessun partecipante ammesso.</p>');}
+        function gpsProStartLivePolling(){if(gpsProLiveRefreshTimer)clearInterval(gpsProLiveRefreshTimer);gpsProLiveRefreshTimer=setInterval(()=>{if(!document.getElementById('tab-gpspro')?.classList.contains('hidden')){gpsProRefreshLiveSessions();if(gpsProLiveSelectedId)gpsProRefreshSelectedLive();}},6000);}
 
         function initGpsProMap() {
             const el = document.getElementById('gpspro-map');
