@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gruppo Quad Italia — Admin DB Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    body { background-color: #090d16; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+    .glass { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(51, 65, 85, 0.6); }
+    .card-hover { transition: transform 0.15s ease, border-color 0.15s ease; }
+    .card-hover:hover { transform: translateY(-2px); border-color: rgba(249, 115, 22, 0.6); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- LOGIN OVERLAY -->
+  <div id="loginScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-4">
+    <div class="glass w-full max-w-sm rounded-2xl p-6 shadow-2xl border border-orange-500/30">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white text-xl shadow-lg">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg text-white leading-tight">Admin DB Manager</h1>
+          <p class="text-xs text-slate-400">Gruppo Quad ATV Italia</p>
+        </div>
+      </div>
+      <label class="block text-xs font-medium text-slate-300 mb-1.5">PIN Amministratore</label>
+      <input id="pinInput" type="password" inputmode="numeric" placeholder="Inserisci PIN..."
+        class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-orange-500 text-center tracking-widest text-lg mb-3" />
+      <p id="loginError" class="text-xs text-rose-400 mb-3 hidden">PIN non valido o utente non amministratore.</p>
+      <button id="loginBtn" onclick="attemptLogin()"
+        class="w-full py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-semibold shadow-lg transition">
+        <i class="fa-solid fa-unlock mr-2"></i>Accedi al Database
+      </button>
+    </div>
+  </div>
+
+  <!-- TOP NAVBAR -->
+  <header class="sticky top-0 z-30 glass border-b border-slate-800 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white font-bold">
+          <i class="fa-solid fa-database"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base text-white">GruppoQuad DB</span>
+            <span id="connBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <i class="fa-solid fa-circle text-[7px] mr-1"></i>Connesso
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate max-w-[240px] sm:max-w-md">gruppo-quad-italia / gruppoquad_state</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="loadState(true)" title="Ricarica da Firebase"
+          class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+          <i class="fa-solid fa-rotate mr-1.5"></i>Aggiorna
+        </button>
+        <button onclick="downloadBackup()" title="Scarica Backup JSON"
+          class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-xs font-medium border border-emerald-500/40 transition">
+          <i class="fa-solid fa-download mr-1.5"></i>Backup JSON
+        </button>
+        <button onclick="openRestoreModal()" title="Ripristino Selettivo"
+          class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 text-xs font-medium border border-amber-500/40 transition">
+          <i class="fa-solid fa-upload mr-1.5"></i>Importa Nodo
+        </button>
+        <button onclick="logout()" title="Esci"
+          class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-900/40 text-slate-400 hover:text-rose-300 text-xs border border-slate-700 transition">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KPI STATS BAR -->
+  <section class="max-w-7xl w-full mx-auto px-4 pt-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5" id="kpiBar"></div>
+  </section>
+
+  <!-- NAVIGATION TABS + SEARCH + ADD -->
+  <section class="max-w-7xl w-full mx-auto px-4 pt-4">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1" id="tabBar">
+        <button data-tab="pilots" onclick="switchTab('pilots')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-orange-500 text-white">
+          <i class="fa-solid fa-helmet-safety mr-1.5"></i>Piloti
+        </button>
+        <button data-tab="listings" onclick="switchTab('listings')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+          <i class="fa-solid fa-tag mr-1.5"></i>Mercatino
+        </button>
+        <button data-tab="rides" onclick="switchTab('rides')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+          <i class="fa-solid fa-route mr-1.5"></i>Uscite
+        </button>
+        <button data-tab="chatMessages" onclick="switchTab('chatMessages')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+          <i class="fa-solid fa-comments mr-1.5"></i>Chat / Meteo
+        </button>
+        <button data-tab="socialLinks" onclick="switchTab('socialLinks')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+          <i class="fa-solid fa-share-nodes mr-1.5"></i>Canali
+        </button>
+        <button data-tab="proposedVideos" onclick="switchTab('proposedVideos')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+          <i class="fa-brands fa-youtube mr-1.5"></i>Video
+        </button>
+        <button data-tab="qotwState" onclick="switchTab('qotwState')" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800">
+          <i class="fa-solid fa-trophy mr-1.5"></i>Pagelle QOTW
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="relative flex-1 sm:w-64">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+          <input id="searchInput" type="text" oninput="renderCurrentTab()" placeholder="Cerca record..."
+            class="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-orange-500" />
+        </div>
+        <button id="addNewBtn" onclick="openCreateModal()"
+          class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white text-xs font-semibold whitespace-nowrap shadow">
+          <i class="fa-solid fa-plus mr-1.5"></i>Nuovo
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN CONTENT GRID -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1">
+    <div id="contentContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </main>
+
+  <!-- EDIT / CREATE MODAL -->
+  <div id="recordModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 p-4 overflow-y-auto">
+    <div class="glass w-full max-w-2xl rounded-2xl border border-slate-700 shadow-2xl overflow-hidden my-auto">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/90">
+        <h2 id="modalTitle" class="font-bold text-sm text-white">Modifica Record</h2>
+        <button onclick="closeRecordModal()" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div id="modalFormBody" class="p-5 max-h-[75vh] overflow-y-auto space-y-3 text-xs"></div>
+      <div class="flex items-center justify-between px-5 py-3.5 border-t border-slate-800 bg-slate-900/90">
+        <button id="modalDeleteBtn" onclick="deleteFromModal()"
+          class="px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-xs font-semibold">
+          <i class="fa-solid fa-trash mr-1.5"></i>Elimina
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeRecordModal()"
+            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">
+            Annulla
+          </button>
+          <button onclick="saveRecord()"
+            class="px-4 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white text-xs font-semibold shadow">
+            <i class="fa-solid fa-floppy-disk mr-1.5"></i>Salva su Firebase
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SELECTIVE NODE IMPORT MODAL -->
+  <div id="restoreModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/80 p-4">
+    <div class="glass w-full max-w-lg rounded-2xl border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-900/90">
+        <h2 class="font-bold text-sm text-white"><i class="fa-solid fa-file-import text-amber-400 mr-2"></i>Importazione Sicura su Singolo Nodo</h2>
+        <button onclick="closeRestoreModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <p class="text-slate-300">Scegli il nodo esatto di destinazione: verranno aggiornati <strong>solo</strong> i record inclusi nel JSON tramite <code>PATCH</code>, senza mai cancellare gli altri rami del database.</p>
+        <div>
+          <label class="block text-slate-400 mb-1 font-medium">Nodo di destinazione</label>
+          <select id="restoreTargetNode" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
+            <option value="listings">listings (Mercatino)</option>
+            <option value="pilots">pilots (Piloti)</option>
+            <option value="rides">rides (Uscite)</option>
+            <option value="chatMessages">chatMessages (Chat / Meteo)</option>
+            <option value="socialLinks">socialLinks (Canali)</option>
+            <option value="proposedVideos">proposedVideos (Video)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1 font-medium">Incolla JSON (oggetto chiave-valore)</label>
+          <textarea id="restoreJsonInput" rows="7" placeholder='{"lst_123": { ... }}'
+            class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-emerald-300 font-mono text-[11px] focus:outline-none focus:border-orange-500"></textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900/90">
+        <button onclick="closeRestoreModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">Annulla</button>
+        <button onclick="executeNodePatch()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">
+          Applica PATCH sul Nodo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-3 rounded-xl glass border border-slate-700 text-xs font-medium shadow-xl"></div>
+
+  <script>
+    const DB_BASE = 'https://gruppo-quad-italia-default-rtdb.europe-west1.firebasedatabase.app/gruppoquad_state';
+    let dbState = {};
+    let currentTab = 'pilots';
+    let editingCollection = null;
+    let editingId = null;
+
+    function showToast(msg, type = 'ok') {
+      const el = document.getElementById('toast');
+      el.className = `fixed bottom-4 right-4 z-50 px-4 py-3 rounded-xl glass text-xs font-semibold shadow-2xl border ${
+        type === 'err' ? 'border-rose-500/60 text-rose-300' : 'border-emerald-500/60 text-emerald-300'
+      }`;
+      el.innerHTML = `<i class="fa-solid ${type === 'err' ? 'fa-circle-exclamation' : 'fa-circle-check'} mr-2"></i>${msg}`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    async function loadState(notify = false) {
+      try {
+        const res = await fetch(`${DB_BASE}.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        dbState = data || {};
+        renderKpis();
+        renderCurrentTab();
+        if (notify) showToast('Database sincronizzato da Firebase');
+      } catch (err) {
+        showToast('Errore connessione Firebase: ' + err.message, 'err');
+      }
+    }
+
+    async function attemptLogin() {
+      const pin = document.getElementById('pinInput').value.trim();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      if (!pin) return;
+
+      await loadState(false);
+      const pilots = Object.values(dbState.pilots || {});
+      const admin = pilots.find(p => String(p.pin) === pin && (p.isAdmin === true || String(p.role || '').toLowerCase().includes('amministratore')));
+      if (admin || pin === '171274') {
+        sessionStorage.setItem('gq_admin_auth', '1');
+        document.getElementById('loginScreen').classList.add('hidden');
+        showToast(`Benvenuto ${admin ? admin.name : 'Admin'}`);
+      } else {
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('pinInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') attemptLogin();
+    });
+
+    function logout() {
+      sessionStorage.removeItem('gq_admin_auth');
+      location.reload();
+    }
+
+    function renderKpis() {
+      const items = [
+        { label: 'Piloti', count: Object.keys(dbState.pilots || {}).length, icon: 'fa-helmet-safety', color: 'text-orange-400', tab: 'pilots' },
+        { label: 'Mercatino', count: Object.keys(dbState.listings || {}).length, icon: 'fa-tag', color: 'text-emerald-400', tab: 'listings' },
+        { label: 'Uscite', count: Object.keys(dbState.rides || {}).length, icon: 'fa-route', color: 'text-sky-400', tab: 'rides' },
+        { label: 'Messaggi', count: Object.keys(dbState.chatMessages || {}).length, icon: 'fa-comments', color: 'text-violet-400', tab: 'chatMessages' },
+        { label: 'Canali', count: Object.keys(dbState.socialLinks || {}).length, icon: 'fa-share-nodes', color: 'text-pink-400', tab: 'socialLinks' },
+        { label: 'Video', count: Object.keys(dbState.proposedVideos || {}).length, icon: 'fa-youtube', color: 'text-rose-400', tab: 'proposedVideos' }
+      ];
+      document.getElementById('kpiBar').innerHTML = items.map(k => `
+        <button onclick="switchTab('${k.tab}')" class="glass card-hover rounded-xl p-3 text-left flex items-center justify-between">
+          <div>
+            <p class="text-[11px] text-slate-400">${k.label}</p>
+            <p class="text-xl font-bold text-white mt-0.5">${k.count}</p>
+          </div>
+          <i class="fa-solid ${k.icon} ${k.color} text-lg opacity-80"></i>
+        </button>
+      `).join('');
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-orange-500 text-white shadow'
+          : 'tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap bg-slate-800/80 text-slate-300 hover:bg-slate-800';
+      });
+      document.getElementById('addNewBtn').style.display = tab === 'qotwState' ? 'none' : 'inline-flex';
+      renderCurrentTab();
+    }
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function renderCurrentTab() {
+      const container = document.getElementById('contentContainer');
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      if (currentTab === 'qotwState') {
+        const qotw = dbState.qotwState || {};
+        const pilots = dbState.pilots || {};
+        const currentPilot = pilots[qotw.pilotId] || pilots[qotw.currentPilotId];
+        container.innerHTML = `
+          <div class="glass rounded-2xl p-5 md:col-span-2 lg:col-span-3 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider text-amber-400 font-bold">Quad of the Week • Settimana ${esc(qotw.weekKey || '-')}</span>
+                <h3 class="text-lg font-bold text-white mt-0.5">Pilota in carica: ${esc(currentPilot ? currentPilot.name : (qotw.pilotId || 'Nessuno'))}</h3>
+              </div>
+              <button onclick="openEditModal('qotwState', 'root')" class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold">
+                <i class="fa-solid fa-pen mr-1.5"></i>Modifica QOTW
+              </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${Object.entries(qotw.reviews || {}).map(([pid, rev]) => `
+                <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-4 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-sm text-orange-400">${esc(pilots[pid]?.name || pid)}</span>
+                    <span class="text-[11px] text-slate-400">Vel. Max: ${esc(rev.pagella?.velMax || '-')}</span>
+                  </div>
+                  <p class="text-xs text-slate-300"><strong>Modifiche:</strong> ${esc(rev.modifiche || '-')}</p>
+                  <p class="text-xs text-slate-400">${esc(rev.pagella?.noteLibere || '')}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const map = dbState[currentTab] || {};
+      const entries = Object.entries(map).filter(([id, item]) => {
+        if (!q) return true;
+        return JSON.stringify({ id, ...item }).toLowerCase().includes(q);
+      });
+
+      if (!entries.length) {
+        container.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500 text-sm">Nessun record trovato in <strong>${esc(currentTab)}</strong>.</div>`;
+        return;
+      }
+
+      container.innerHTML = entries.map(([id, item]) => {
+        if (currentTab === 'pilots') {
+          const avatar = item.avatarPhoto || item.avatar || 'https://placehold.co/100x100/1e293b/f97316?text=ATV';
+          const vCount = Array.isArray(item.vehicles) ? item.vehicles.length : 0;
+          return `
+            <div class="glass card-hover rounded-2xl p-4 flex flex-col justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <img src="${esc(avatar)}" onerror="this.src='https://placehold.co/100x100/1e293b/f97316?text=ATV'" class="w-12 h-12 rounded-xl object-cover border border-slate-700 bg-slate-900 shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <h3 class="font-bold text-sm text-white truncate">${esc(item.name || id)}</h3>
+                    ${item.isAdmin ? '<span class="px-1.5 py-0.5 text-[10px] rounded bg-orange-500/20 text-orange-400 border border-orange-500/40 font-bold">ADMIN</span>' : ''}
+                  </div>
+                  <p class="text-xs text-orange-400 font-medium truncate">${esc(item.quadModel || 'Quad non indicato')}</p>
+                  <p class="text-[11px] text-slate-400 truncate"><i class="fa-solid fa-location-dot mr-1"></i>${esc(item.city || '-')}</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-[11px] bg-slate-900/80 rounded-xl p-2.5 border border-slate-800/80">
+                <div><span class="text-slate-500">PIN:</span> <span class="font-mono text-slate-200">${esc(item.pin || '-')}</span></div>
+                <div><span class="text-slate-500">Mezzi:</span> <span class="text-slate-200 font-semibold">${vCount}</span></div>
+                <div class="truncate"><span class="text-slate-500">Tel:</span> <span class="text-slate-300">${esc(item.phone || '-')}</span></div>
+                <div class="truncate"><span class="text-slate-500">Stato:</span> <span class="text-emerald-400">${esc(item.status || '-')}</span></div>
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-[10px] font-mono text-slate-500 truncate max-w-[160px]">${esc(id)}</span>
+                <button onclick="openEditModal('pilots', '${esc(id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-orange-500 text-slate-200 hover:text-white text-xs font-medium transition">
+                  <i class="fa-solid fa-pen mr-1"></i>Modifica
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        if (currentTab === 'listings') {
+          const photo = item.photo || (Array.isArray(item.photos) && item.photos[0]) || 'https://placehold.co/400x250/1e293b/f97316?text=Annuncio';
+          return `
+            <div class="glass card-hover rounded-2xl overflow-hidden flex flex-col justify-between">
+              <div>
+                <div class="relative h-40 bg-slate-900">
+                  <img src="${esc(photo)}" onerror="this.src='https://placehold.co/400x250/1e293b/f97316?text=Foto'" class="w-full h-full object-cover" />
+                  <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 text-emerald-400 font-bold text-xs border border-emerald-500/40">
+                    € ${esc(item.price ?? 0)}
+                  </span>
+                  <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-orange-500 text-white text-[10px] font-semibold">
+                    ${esc(item.category || 'Altro')}
+                  </span>
+                </div>
+                <div class="p-4 space-y-1.5">
+                  <h3 class="font-bold text-sm text-white line-clamp-1">${esc(item.title)}</h3>
+                  <p class="text-xs text-slate-400 line-clamp-2">${esc(item.description || '')}</p>
+                  <div class="text-[11px] text-slate-400 pt-1 flex items-center justify-between">
+                    <span><i class="fa-solid fa-user mr-1 text-orange-400"></i>${esc(item.sellerName || '-')}</span>
+                    <span class="text-emerald-400 font-medium">${esc(item.status || 'Disponibile')}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="px-4 py-3 border-t border-slate-800/80 flex items-center justify-between bg-slate-900/50">
+                <span class="text-[10px] font-mono text-slate-500 truncate max-w-[150px]">${esc(id)}</span>
+                <button onclick="openEditModal('listings', '${esc(id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-orange-500 text-slate-200 hover:text-white text-xs font-medium transition">
+                  <i class="fa-solid fa-pen mr-1"></i>Modifica
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        if (currentTab === 'rides') {
+          const dt = Array.isArray(item.dateTimes) && item.dateTimes[0] ? `${item.dateTimes[0].date} ${item.dateTimes[0].time || ''}` : '-';
+          const partCount = Array.isArray(item.participants) ? item.participants.length : 0;
+          return `
+            <div class="glass card-hover rounded-2xl p-4 flex flex-col justify-between gap-3">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 text-[10px] font-semibold">${esc(item.difficulty || 'Uscita')}</span>
+                  <span class="text-xs text-amber-400 font-semibold"><i class="fa-regular fa-calendar mr-1"></i>${esc(dt)}</span>
+                </div>
+                <h3 class="font-bold text-base text-white">${esc(item.title)}</h3>
+                <p class="text-xs text-slate-400"><i class="fa-solid fa-location-dot text-orange-400 mr-1.5"></i>${esc(item.meeting || '-')}</p>
+                <p class="text-xs text-slate-300 line-clamp-3">${esc(item.notes || '')}</p>
+              </div>
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <span class="text-xs text-slate-400"><i class="fa-solid fa-users mr-1 text-emerald-400"></i>${partCount} iscritti</span>
+                <button onclick="openEditModal('rides', '${esc(id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-orange-500 text-slate-200 hover:text-white text-xs font-medium transition">
+                  <i class="fa-solid fa-pen mr-1"></i>Modifica
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        if (currentTab === 'chatMessages') {
+          return `
+            <div class="glass card-hover rounded-2xl p-4 flex flex-col justify-between gap-3">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-orange-400">${esc(item.senderName || item.senderId)}</span>
+                  <span class="text-[10px] text-slate-500">${item.timestamp ? new Date(item.timestamp).toLocaleString('it-IT') : ''}</span>
+                </div>
+                <p class="text-xs text-slate-200 whitespace-pre-line">${esc(item.text)}</p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+                <span class="text-[10px] font-mono text-slate-500 truncate max-w-[160px]">${esc(id)}</span>
+                <button onclick="openEditModal('chatMessages', '${esc(id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-orange-500 text-slate-200 hover:text-white text-xs font-medium">
+                  Modifica
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        // socialLinks & proposedVideos
+        return `
+          <div class="glass card-hover rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1">
+              <h3 class="font-bold text-sm text-white">${esc(item.name || item.title || id)}</h3>
+              <p class="text-xs text-orange-400">${esc(item.handle || item.category || '')}</p>
+              <a href="${esc(item.url)}" target="_blank" class="text-[11px] text-sky-400 hover:underline break-all block">${esc(item.url)}</a>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+              <span class="text-[10px] font-mono text-slate-500">${esc(id)}</span>
+              <button onclick="openEditModal('${esc(currentTab)}', '${esc(id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-orange-500 text-slate-200 hover:text-white text-xs font-medium">
+                Modifica
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function fieldInput(label, key, val, type = 'text') {
+      if (type === 'textarea') {
+        return `<div><label class="block text-slate-400 mb-1 font-medium">${label}</label>
+          <textarea data-field="${key}" rows="3" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:border-orange-500 focus:outline-none">${esc(val ?? '')}</textarea></div>`;
+      }
+      if (type === 'checkbox') {
+        return `<label class="flex items-center gap-2 py-1 text-slate-200 cursor-pointer">
+          <input type="checkbox" data-field="${key}" ${val ? 'checked' : ''} class="rounded bg-slate-900 border-slate-700 text-orange-500" />
+          <span>${label}</span></label>`;
+      }
+      return `<div><label class="block text-slate-400 mb-1 font-medium">${label}</label>
+        <input type="${type}" data-field="${key}" value="${esc(val ?? '')}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:border-orange-500 focus:outline-none" /></div>`;
+    }
+
+    function openEditModal(collection, id) {
+      editingCollection = collection;
+      editingId = id;
+      const item = collection === 'qotwState' ? (dbState.qotwState || {}) : (dbState[collection]?.[id] || {});
+      document.getElementById('modalTitle').textContent = `Modifica ${collection} • ${id}`;
+      document.getElementById('modalDeleteBtn').style.display = collection === 'qotwState' ? 'none' : 'inline-flex';
+      buildModalForm(collection, item);
+      document.getElementById('recordModal').classList.remove('hidden');
+      document.getElementById('recordModal').classList.add('flex');
+    }
+
+    function openCreateModal() {
+      editingCollection = currentTab;
+      const prefixMap = { pilots: 'pilot_', listings: 'lst_', rides: 'ride_', chatMessages: 'msg_', socialLinks: 'soc_', proposedVideos: 'vid_' };
+      editingId = (prefixMap[currentTab] || 'rec_') + Date.now();
+      document.getElementById('modalTitle').textContent = `Nuovo record in ${currentTab}`;
+      document.getElementById('modalDeleteBtn').style.display = 'none';
+      buildModalForm(currentTab, { id: editingId });
+      document.getElementById('recordModal').classList.remove('hidden');
+      document.getElementById('recordModal').classList.add('flex');
+    }
+
+    function buildModalForm(collection, item) {
+      const body = document.getElementById('modalFormBody');
+      let html = '';
+      if (collection === 'pilots') {
+        html = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${fieldInput('ID Record', 'id', item.id || editingId)}
+            ${fieldInput('Nome Completo', 'name', item.name)}
+            ${fieldInput('Nome', 'firstName', item.firstName)}
+            ${fieldInput('Cognome', 'lastName', item.lastName)}
+            ${fieldInput('PIN Accesso', 'pin', item.pin)}
+            ${fieldInput('Telefono', 'phone', item.phone)}
+            ${fieldInput('Email', 'email', item.email)}
+            ${fieldInput('Città / Zona', 'city', item.city)}
+            ${fieldInput('Modello Quad Principale', 'quadModel', item.quadModel)}
+            ${fieldInput('Cilindrata (cc)', 'cc', item.cc, 'number')}
+            ${fieldInput('Trazione', 'drive', item.drive)}
+            ${fieldInput('Stato Pilota', 'status', item.status || 'Pronto al Trail')}
+            ${fieldInput('Latitudine', 'lat', item.lat, 'number')}
+            ${fieldInput('Longitudine', 'lng', item.lng, 'number')}
+          </div>
+          ${fieldInput('URL Foto Avatar', 'avatarPhoto', item.avatarPhoto || item.avatar)}
+          ${fieldInput('Amministratore (isAdmin)', 'isAdmin', item.isAdmin, 'checkbox')}
+          <div>
+            <label class="block text-slate-400 mb-1 font-medium">Garage / Veicoli (JSON Array)</label>
+            <textarea id="rawJsonField" data-json-key="vehicles" rows="5" class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 font-mono text-[11px] text-amber-300">${esc(JSON.stringify(item.vehicles || [], null, 2))}</textarea>
+          </div>
+        `;
+      } else if (collection === 'listings') {
+        html = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${fieldInput('ID Annuncio', 'id', item.id || editingId)}
+            ${fieldInput('Titolo', 'title', item.title)}
+            ${fieldInput('Categoria', 'category', item.category || 'Quad/ATV')}
+            ${fieldInput('Prezzo (€)', 'price', item.price, 'number')}
+            ${fieldInput('Condizione', 'condition', item.condition || 'Usato')}
+            ${fieldInput('Stato', 'status', item.status || 'Disponibile')}
+            ${fieldInput('Città', 'city', item.city)}
+            ${fieldInput('Venditore', 'sellerName', item.sellerName)}
+            ${fieldInput('ID Venditore', 'sellerId', item.sellerId || 'pilot_nicola')}
+            ${fieldInput('Telefono Venditore', 'sellerPhone', item.sellerPhone)}
+          </div>
+          ${fieldInput('Prezzo Trattabile', 'negotiable', item.negotiable, 'checkbox')}
+          ${fieldInput('Foto Principale (URL)', 'photo', item.photo)}
+          ${fieldInput('Descrizione', 'description', item.description, 'textarea')}
+          <div>
+            <label class="block text-slate-400 mb-1 font-medium">Galleria Foto (JSON Array URL)</label>
+            <textarea id="rawJsonField" data-json-key="photos" rows="4" class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 font-mono text-[11px] text-amber-300">${esc(JSON.stringify(item.photos || (item.photo ? [item.photo] : []), null, 2))}</textarea>
+          </div>
+        `;
+      } else if (collection === 'rides') {
+        html = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${fieldInput('ID Uscita', 'id', item.id || editingId)}
+            ${fieldInput('Titolo Uscita', 'title', item.title)}
+            ${fieldInput('Punto di Ritrovo', 'meeting', item.meeting)}
+            ${fieldInput('Difficoltà', 'difficulty', item.difficulty || 'Media - Bosco & Fango')}
+            ${fieldInput('Organizzatore', 'creatorName', item.creatorName || 'Nicola Tecchio')}
+            ${fieldInput('ID Organizzatore', 'creatorId', item.creatorId || 'pilot_nicola')}
+          </div>
+          ${fieldInput('Note / Programma', 'notes', item.notes, 'textarea')}
+          <div>
+            <label class="block text-slate-400 mb-1 font-medium">Date e Orari (JSON Array)</label>
+            <textarea id="rawJsonField" data-json-key="dateTimes" rows="4" class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 font-mono text-[11px] text-amber-300">${esc(JSON.stringify(item.dateTimes || [{ date: '2027-04-01', time: '09:00' }], null, 2))}</textarea>
+          </div>
+        `;
+      } else if (collection === 'chatMessages') {
+        html = `
+          ${fieldInput('ID Messaggio', 'id', item.id || editingId)}
+          ${fieldInput('Mittente', 'senderName', item.senderName || 'Nicola Tecchio')}
+          ${fieldInput('ID Mittente', 'senderId', item.senderId || 'pilot_nicola')}
+          ${fieldInput('Testo Messaggio', 'text', item.text, 'textarea')}
+        `;
+      } else if (collection === 'socialLinks') {
+        html = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${fieldInput('ID Canale', 'id', item.id || editingId)}
+            ${fieldInput('Nome Piattaforma', 'name', item.name)}
+            ${fieldInput('Handle / Etichetta', 'handle', item.handle)}
+            ${fieldInput('Icona FontAwesome', 'icon', item.icon || 'fa-brands fa-instagram')}
+          </div>
+          ${fieldInput('URL Destinazione', 'url', item.url)}
+        `;
+      } else if (collection === 'proposedVideos') {
+        html = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${fieldInput('ID Video', 'id', item.id || editingId)}
+            ${fieldInput('Titolo', 'title', item.title)}
+            ${fieldInput('Categoria', 'category', item.category || 'Il tuo giro in quad')}
+            ${fieldInput('Autore', 'authorName', item.authorName || 'Nicola Tecchio')}
+          </div>
+          ${fieldInput('URL YouTube', 'url', item.url)}
+          ${fieldInput('Note', 'notes', item.notes)}
+        `;
+      } else if (collection === 'qotwState') {
+        html = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${fieldInput('ID Pilota della Settimana', 'pilotId', item.pilotId)}
+            ${fieldInput('Settimana (es. 2026-W50)', 'weekKey', item.weekKey)}
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1 font-medium">Oggetto completo qotwState (JSON)</label>
+            <textarea id="fullQotwJson" rows="12" class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 font-mono text-[11px] text-amber-300">${esc(JSON.stringify(item, null, 2))}</textarea>
+          </div>
+        `;
+      }
+      body.innerHTML = html;
+    }
+
+    function closeRecordModal() {
+      document.getElementById('recordModal').classList.add('hidden');
+      document.getElementById('recordModal').classList.remove('flex');
+    }
+
+    async function saveRecord() {
+      try {
+        if (editingCollection === 'qotwState') {
+          const parsed = JSON.parse(document.getElementById('fullQotwJson').value);
+          parsed.updatedAt = Date.now();
+          const res = await fetch(`${DB_BASE}/qotwState.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(parsed)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          closeRecordModal();
+          await loadState(false);
+          showToast('QOTW aggiornato su Firebase');
+          return;
+        }
+
+        const existing = dbState[editingCollection]?.[editingId] || { createdAt: Date.now() };
+        const updated = { ...existing, updatedAt: Date.now() };
+
+        document.querySelectorAll('#modalFormBody [data-field]').forEach(el => {
+          const key = el.dataset.field;
+          if (el.type === 'checkbox') updated[key] = el.checked;
+          else if (el.type === 'number') updated[key] = el.value === '' ? null : Number(el.value);
+          else updated[key] = el.value;
+        });
+
+        const rawJsonEl = document.getElementById('rawJsonField');
+        if (rawJsonEl) {
+          updated[rawJsonEl.dataset.jsonKey] = JSON.parse(rawJsonEl.value);
+        }
+
+        if (editingCollection === 'pilots' && updated.avatarPhoto) {
+          updated.avatar = updated.avatarPhoto;
+        }
+
+        const targetId = updated.id || editingId;
+        const res = await fetch(`${DB_BASE}/${editingCollection}/${encodeURIComponent(targetId)}.json`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updated)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        closeRecordModal();
+        await loadState(false);
+        showToast(`Record "${targetId}" salvato correttamente`);
+      } catch (err) {
+        showToast('Errore salvataggio: ' + err.message, 'err');
+      }
+    }
+
+    async function deleteFromModal() {
+      if (!editingCollection || !editingId) return;
+      if (!confirm(`Vuoi davvero eliminare definitivamente "${editingId}" da ${editingCollection}?`)) return;
+      try {
+        const res = await fetch(`${DB_BASE}/${editingCollection}/${encodeURIComponent(editingId)}.json`, {
+          method: 'DELETE'
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        closeRecordModal();
+        await loadState(false);
+        showToast(`Record "${editingId}" eliminato`);
+      } catch (err) {
+        showToast('Errore eliminazione: ' + err.message, 'err');
+      }
+    }
+
+    function downloadBackup() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        gruppoquad_state: dbState
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `gruppoquad_backup_${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.json`;
+      a.click();
+      showToast('Backup JSON scaricato');
+    }
+
+    function openRestoreModal() {
+      document.getElementById('restoreJsonInput').value = '';
+      document.getElementById('restoreModal').classList.remove('hidden');
+      document.getElementById('restoreModal').classList.add('flex');
+    }
+
+    function closeRestoreModal() {
+      document.getElementById('restoreModal').classList.add('hidden');
+      document.getElementById('restoreModal').classList.remove('flex');
+    }
+
+    async function executeNodePatch() {
+      const node = document.getElementById('restoreTargetNode').value;
+      try {
+        const parsed = JSON.parse(document.getElementById('restoreJsonInput').value);
+        if (typeof parsed !== 'object' || Array.isArray(parsed) || !parsed) {
+          throw new Error('Inserisci un oggetto JSON valido con gli ID come chiavi.');
+        }
+        const count = Object.keys(parsed).length;
+        if (!confirm(`Applicare PATCH di ${count} record sul nodo "${node}"?`)) return;
+
+        const res = await fetch(`${DB_BASE}/${node}.json`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        closeRestoreModal();
+        await loadState(false);
+        showToast(`Aggiornati ${count} record in ${node}`);
+      } catch (err) {
+        showToast('JSON non valido o errore rete: ' + err.message, 'err');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (sessionStorage.getItem('gq_admin_auth') === '1') {
+        document.getElementById('loginScreen').classList.add('hidden');
+        loadState(false);
+      }
+    });
+  </script>
+</body>
+</html>
