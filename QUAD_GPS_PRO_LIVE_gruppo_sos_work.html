@@ -8063,11 +8063,57 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             gpsProRenderLiveParticipants(session);
             const detail=document.getElementById('gpspro-live-detail'); if(detail) detail.classList.remove('hidden');
         }
+        // Avviso acustico SOS: viene riprodotto una sola volta per ogni nuovo allarme ricevuto.
+        let gpsProLiveSOSAudioContext = null;
+        const gpsProLiveSOSSeen = {};
+        function gpsProUnlockLiveSOSAudio() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!gpsProLiveSOSAudioContext) gpsProLiveSOSAudioContext = new AudioCtx();
+                if (gpsProLiveSOSAudioContext.state === 'suspended') gpsProLiveSOSAudioContext.resume().catch(()=>{});
+            } catch(e) {}
+        }
+        document.addEventListener('pointerdown', gpsProUnlockLiveSOSAudio, {once:true, passive:true});
+        function gpsProPlayLiveSOSSound() {
+            try {
+                gpsProUnlockLiveSOSAudio();
+                const ctx = gpsProLiveSOSAudioContext;
+                if (!ctx || ctx.state !== 'running') return;
+                const start = ctx.currentTime + 0.04;
+                [0, 0.34, 0.68].forEach((offset, index) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(index === 1 ? 660 : 880, start + offset);
+                    gain.gain.setValueAtTime(0.0001, start + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.22, start + offset + 0.025);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.19);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(start + offset); osc.stop(start + offset + 0.21);
+                });
+            } catch(e) {}
+        }
+        function gpsProCheckLiveSOSAlert(session, role) {
+            const me = getCurrentPilot();
+            if (!(role === 'leader' || role === 'approved') || !session?.sos?.active) return;
+            const sos = session.sos;
+            const key = String(sos.createdAt || '') + '|' + String(sos.pilotId || '');
+            const sessionKey = String(session.id || gpsProLiveSelectedId || 'live');
+            if (gpsProLiveSOSSeen[sessionKey] === key) return;
+            gpsProLiveSOSSeen[sessionKey] = key;
+            if (me && String(sos.pilotId) !== String(me.id)) {
+                gpsProPlayLiveSOSSound();
+                if (typeof showToast === 'function') showToast('ATTENZIONE: è stato ricevuto un SOS nella LIVE!', true);
+            }
+        }
+
         function gpsProRenderLiveSOS(session, role) {
             const el=document.getElementById('gpspro-live-sos'); if(!el) return;
             const me=getCurrentPilot();
             const allowed=role==='leader'||role==='approved';
             const sos=session?.sos;
+            gpsProCheckLiveSOSAlert(session, role);
             if(!allowed){el.innerHTML='';return;}
             if(sos?.active){
                 const canResolve=me&&(String(sos.pilotId)===String(me.id)||role==='leader');
