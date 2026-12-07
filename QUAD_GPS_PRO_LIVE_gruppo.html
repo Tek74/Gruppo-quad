@@ -8094,8 +8094,16 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             } catch(e){showToast(e.message||'Impossibile avviare la condivisione.',true);}
         }
         async function gpsProLivePublishPosition(id,pilotId,participant) {
-            try { const s=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`); if(!s||s.status!=='active')return gpsProStopLiveSharing(false); const k=gpsProLivePilotKey(pilotId); if(String(s.leaderId)!==String(pilotId) && s.requests?.[k]?.status!=='approved')return gpsProStopLiveSharing(false); s.participants=s.participants||{};s.participants[k]=participant; await gpsProLiveRequest(gpsProLiveSessionUrl(id),'PATCH',{participants:{[k]:participant}}); }
-            catch(e){console.warn('GPS LIVE position publish:',e);}
+            try {
+                const s=await gpsProLiveRequest(gpsProLiveSessionUrl(id)+`?_t=${Date.now()}`);
+                if(!s||s.status!=='active') return gpsProStopLiveSharing(false);
+                const k=gpsProLivePilotKey(pilotId);
+                if(String(s.leaderId)!==String(pilotId) && s.requests?.[k]?.status!=='approved') return gpsProStopLiveSharing(false);
+                // Aggiorna esclusivamente il nodo del singolo pilota: un PATCH sul
+                // nodo participants avrebbe sostituito l'intero elenco condiviso.
+                const participantUrl=`${gpsProLiveSessionUrl(id).replace(/\.json$/, '')}/participants/${encodeURIComponent(k)}.json`;
+                await gpsProLiveRequest(participantUrl,'PUT',participant);
+            } catch(e) { console.warn('GPS LIVE position publish:',e); }
         }
         async function gpsProStopLiveSharing(refresh=true) {
             const me=getCurrentPilot(),id=gpsProLiveSelectedId;
