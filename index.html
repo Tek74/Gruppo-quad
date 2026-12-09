@@ -7925,6 +7925,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         let gpsProTrackLine = null;
         let gpsProCurrentMarker = null;
         let gpsProArchiveLine = null;
+        let gpsProArchiveStartMarker = null;
+        let gpsProArchiveEndMarker = null;
         let gpsProTrackPoints = [];
         let gpsProDistanceMeters = 0;
         let gpsProStartedAt = null;
@@ -8460,16 +8462,73 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
 
         function previewGpsProTrackOnMap(trackId) {
             const me = typeof getCurrentPilot === 'function' ? getCurrentPilot() : null;
-            if (!me) return;
-            let tracks = [];
-            try { tracks = JSON.parse(localStorage.getItem(gpsProStorageKey(me.id)) || '[]'); } catch (e) {}
-            const track = tracks.find(item => item.id === trackId);
-            if (!track || !Array.isArray(track.points) || !track.points.length) return;
-            initGpsProMap();
-            if (gpsProArchiveLine && gpsProMapInstance) {
-                gpsProArchiveLine.setLatLngs(track.points.map(p => [Number(p.lat), Number(p.lng)]));
-                gpsProMapInstance.fitBounds(gpsProArchiveLine.getBounds(), { padding: [24, 24] });
+            if (!me) {
+                showToast('Accedi al tuo profilo per visualizzare il percorso.', true);
+                return;
             }
+
+            let tracks = [];
+            try {
+                tracks = JSON.parse(localStorage.getItem(gpsProStorageKey(me.id)) || '[]');
+                if (!Array.isArray(tracks)) tracks = [];
+            } catch (e) {
+                showToast('Non riesco a leggere l’archivio dei percorsi.', true);
+                return;
+            }
+
+            const track = tracks.find(item => String(item.id) === String(trackId));
+            if (!track || !Array.isArray(track.points) || !track.points.length) {
+                showToast('Percorso non trovato oppure privo di punti GPS.', true);
+                return;
+            }
+
+            // Scarta eventuali coordinate incomplete o fuori dai limiti geografici.
+            const coords = track.points.map(point => [Number(point.lat), Number(point.lng)])
+                .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng) &&
+                    lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180);
+
+            if (!coords.length) {
+                showToast('Questo percorso non contiene coordinate GPS valide.', true);
+                return;
+            }
+
+            initGpsProMap();
+            if (!gpsProMapInstance || !gpsProArchiveLine || typeof L === 'undefined') {
+                showToast('La mappa non è disponibile. Controlla la connessione e ricarica l’app.', true);
+                return;
+            }
+
+            gpsProArchiveLine.setLatLngs(coords);
+
+            // Aggiorna i due riferimenti del percorso selezionato senza toccare la traccia LIVE.
+            if (gpsProArchiveStartMarker) gpsProMapInstance.removeLayer(gpsProArchiveStartMarker);
+            if (gpsProArchiveEndMarker) gpsProMapInstance.removeLayer(gpsProArchiveEndMarker);
+            const start = coords[0];
+            const end = coords[coords.length - 1];
+            gpsProArchiveStartMarker = L.circleMarker(start, {
+                radius: 7, color: '#ffffff', weight: 2, fillColor: '#16a34a', fillOpacity: 1
+            }).addTo(gpsProMapInstance).bindPopup('<b>Partenza</b>');
+            gpsProArchiveEndMarker = L.circleMarker(end, {
+                radius: 7, color: '#ffffff', weight: 2, fillColor: '#dc2626', fillOpacity: 1
+            }).addTo(gpsProMapInstance).bindPopup('<b>Arrivo</b>');
+
+            const mapEl = document.getElementById('gpspro-map');
+            if (mapEl) mapEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            // Leaflet deve ricalcolare le dimensioni dopo lo scroll e l’eventuale riapertura della scheda.
+            [100, 300, 650].forEach(delay => {
+                setTimeout(() => {
+                    if (!gpsProMapInstance || !gpsProArchiveLine) return;
+                    gpsProMapInstance.invalidateSize({ animate: false, pan: false });
+                    const bounds = gpsProArchiveLine.getBounds();
+                    if (bounds && bounds.isValid()) {
+                        gpsProMapInstance.fitBounds(bounds, { padding: [28, 28], maxZoom: 17, animate: delay === 650 });
+                    }
+                }, delay);
+            });
+
+            const title = track.title ? `“${track.title}”` : 'il percorso selezionato';
+            showToast(`Mappa di ${title} visualizzata (${coords.length} punti GPS).`);
         }
 
         function deleteGpsProTrack(trackId) {
@@ -8485,6 +8544,10 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 const updated = tracks.filter(item => item.id !== trackId);
                 localStorage.setItem(key, JSON.stringify(updated));
                 if (gpsProArchiveLine) gpsProArchiveLine.setLatLngs([]);
+                if (gpsProArchiveStartMarker && gpsProMapInstance) gpsProMapInstance.removeLayer(gpsProArchiveStartMarker);
+                if (gpsProArchiveEndMarker && gpsProMapInstance) gpsProMapInstance.removeLayer(gpsProArchiveEndMarker);
+                gpsProArchiveStartMarker = null;
+                gpsProArchiveEndMarker = null;
                 renderGpsProArchive();
                 showToast('Percorso eliminato dall’archivio.');
             };
