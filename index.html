@@ -1918,16 +1918,6 @@ body {
                                 </button>
                             </div>
 
-                            <!-- Selettore Schema Colori Radar -->
-                            <select id="radar-color-scheme-select" onchange="changeRadarColorScheme(this.value)"
-                                    title="Schema colori precipitazioni RainViewer"
-                                    class="px-2.5 py-2 rounded-xl bg-mud-950 border border-stone-700 text-xs font-bold text-stone-200 focus:border-sky-500 focus:outline-none cursor-pointer">
-                                <option value="7" selected>Colori: Rainbow HD</option>
-                                <option value="2">Colori: Universal Blue</option>
-                                <option value="4">Colori: Weather Channel</option>
-                                <option value="6">Colori: NEXRAD</option>
-                                <option value="8">Colori: Dark Sky</option>
-                            </select>
 
                             <button type="button" id="radar-play-btn" onclick="toggleRadarAnimation()"
                                     class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer">
@@ -6282,8 +6272,6 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     });
                 }
 
-                const sel = document.getElementById('radar-color-scheme-select');
-                if (sel) sel.value = radarColorScheme;
                 updateRadarLegendColors(radarColorScheme);
                 await loadRainViewerRadarFrames();
                 plotUpcomingRidesOnRadarMap();
@@ -6342,19 +6330,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
         }
 
-        function changeRadarColorScheme(scheme) {
-            radarColorScheme = String(scheme || '7');
-            localStorage.setItem('gruppoquad_radar_scheme', radarColorScheme);
-            updateRadarLegendColors(radarColorScheme);
-            const sel = document.getElementById('radar-color-scheme-select');
-            if (sel && sel.value !== radarColorScheme) sel.value = radarColorScheme;
-            if (radarLayerMode !== 'radar') {
-                switchRadarLayerMode('radar');
-            } else {
-                loadRainViewerRadarFrames();
-            }
-        }
-
+        
         function switchRadarLayerMode(mode) {
             radarLayerMode = mode === 'satellite' ? 'satellite' : 'radar';
             const rainBtn = document.getElementById('radar-layer-rain-btn');
