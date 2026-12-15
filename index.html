@@ -2907,12 +2907,12 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 drive: '4x4',
                 photo: (pilot && pilot.avatarPhoto) ? pilot.avatarPhoto : ''
             };
-            if (!pilot || !Array.isArray(pilot.vehicles) || pilot.vehicles.length === 0) return fallbackVeh;
+            if (!pilot || !Array.isArray(pilot.vehicles) || pilot.vehicles.length === 0) return fallbackVeh; const pickPhoto = (veh) => { const cand = [veh?.photo, ...(pilot.vehicles || []).map(v => v?.photo), pilot.avatarPhoto, pilot.avatar]; return cand.find(s => typeof s === 'string' && s && !s.includes('placehold.co')) || ''; };
             if (pilot.activeVehicleId) {
                 const found = pilot.vehicles.find(v => String(v.id) === String(pilot.activeVehicleId));
-                if (found) return { ...fallbackVeh, ...found };
+                if (found) return { ...fallbackVeh, ...found, photo: pickPhoto(found) };
             }
-            return { ...fallbackVeh, ...pilot.vehicles[0] };
+            return { ...fallbackVeh, ...pilot.vehicles[0], photo: pickPhoto(pilot.vehicles[0]) };
         }
 
         async function syncOneSignalUserIdentity(OneSignalInstance) {
