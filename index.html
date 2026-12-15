@@ -6207,7 +6207,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             if (!meteoRadarMapInstance) return;
             setTimeout(() => {
                 meteoRadarMapInstance.invalidateSize({ animate: false });
-                meteoRadarMapInstance.setView([currentMeteoTarget.lat, currentMeteoTarget.lng], meteoRadarMapInstance.getZoom() || 8);
+                meteoRadarMapInstance.setView([currentMeteoTarget.lat, currentMeteoTarget.lng], meteoRadarMapInstance.getZoom() || 6);
             }, 90);
             setTimeout(() => {
                 meteoRadarMapInstance?.invalidateSize({ animate: false });
@@ -6264,7 +6264,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 meteoRadarMapInstance = L.map('meteo-radar-map', {
                     zoomControl: true,
                     attributionControl: true
-                }).setView([lat, lng], 8);
+                }).setView([lat, lng], 6);
 
                 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
                     maxZoom: 18,
@@ -6288,7 +6288,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 await loadRainViewerRadarFrames();
                 plotUpcomingRidesOnRadarMap();
             } else {
-                meteoRadarMapInstance.setView([lat, lng], meteoRadarMapInstance.getZoom() || 8);
+                meteoRadarMapInstance.setView([lat, lng], meteoRadarMapInstance.getZoom() || 6);
                 if (meteoRadarMarkerInstance) {
                     meteoRadarMarkerInstance.setLatLng([lat, lng]);
                     if (label) meteoRadarMarkerInstance.bindPopup(`<strong>${escapeHtml(label)}</strong>`);
@@ -6394,9 +6394,9 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 const scheme = radarColorScheme || '7';
                 const tileStyle = radarLayerMode === 'satellite' ? '0/0_0.png' : `${scheme}/1_1.png`;
                 frames.forEach((f, idx) => {
-                    const layer = L.tileLayer(`${host}${f.path}/256/{z}/{x}/{y}/${tileStyle}`, {
-                        opacity: idx === frames.length - 1 ? 0.65 : 0,
-                        zIndex: 100 + idx
+                    const layer = L.tileLayer(`${host}${f.path}/512/{z}/{x}/{y}/${tileStyle}`, {
+                        opacity: idx === frames.length - 1 ? (radarLayerMode === 'satellite' ? 0.92 : 0.68) : 0,
+                        zIndex: 100 + idx,          tileSize: 512,          zoomOffset: -1,          ...(radarLayerMode === 'satellite' ? { maxNativeZoom: 7 } : {})
                     });
                     layer.addTo(meteoRadarMapInstance);
                     meteoRadarLayers.push(layer);
@@ -6421,7 +6421,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             if (!meteoRadarLayers.length) return;
             meteoRadarFrameIdx = (idx + meteoRadarLayers.length) % meteoRadarLayers.length;
             meteoRadarLayers.forEach((layer, i) => {
-                layer.setOpacity(i === meteoRadarFrameIdx ? 0.68 : 0);
+                layer.setOpacity(i === meteoRadarFrameIdx ? (radarLayerMode === 'satellite' ? 0.92 : 0.68) : 0);
             });
             const slider = document.getElementById('radar-frame-slider');
             if (slider) slider.value = String(meteoRadarFrameIdx);
