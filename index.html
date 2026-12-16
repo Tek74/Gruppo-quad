@@ -6346,7 +6346,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             loadRainViewerRadarFrames();
         }
 
-        async function loadRainViewerRadarFrames() { if (!meteoRadarMapInstance) return; const legendEl = document.getElementById('radar-intensity-legend'); if (legendEl) legendEl.style.display = radarLayerMode === 'satellite' ? 'none' : ''; if (radarLayerMode === 'satellite') { if (meteoRadarTimer) { clearInterval(meteoRadarTimer); meteoRadarTimer = null; } meteoRadarLayers.forEach(layer => { try { meteoRadarMapInstance.removeLayer(layer); } catch (e) {} }); const nasaLayer = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_CorrectedReflectance_TrueColor/default/default/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', { opacity: 0.92, zIndex: 100, maxNativeZoom: 9, attribution: 'NASA GIBS / MODIS Aqua' }); nasaLayer.addTo(meteoRadarMapInstance); meteoRadarLayers = [nasaLayer]; meteoRadarFrames = [{ time: Math.floor(Date.now() / 1000), nasa: true }]; meteoRadarFrameIdx = 0; const slider = document.getElementById('radar-frame-slider'); if (slider) { slider.min = 0; slider.max = 0; slider.value = 0; } const timeLabel = document.getElementById('radar-frame-time'); if (timeLabel) timeLabel.textContent = 'Satellite NASA (giornaliero)'; return; } try {
+        async function loadRainViewerRadarFrames() { if (!meteoRadarMapInstance) return; const legendEl = document.getElementById('radar-intensity-legend'); if (legendEl) legendEl.style.display = radarLayerMode === 'satellite' ? 'none' : ''; if (radarLayerMode === 'satellite') { if (meteoRadarTimer) { clearInterval(meteoRadarTimer); meteoRadarTimer = null; } meteoRadarLayers.forEach(layer => { try { meteoRadarMapInstance.removeLayer(layer); } catch (e) {} }); const satLayer = L.tileLayer.wms('https://view.eumetsat.int/geoserver/wms', { layers: 'mtg_fd:rgb_geocolour', format: 'image/png', transparent: true, version: '1.3.0', opacity: 0.92, zIndex: 100, attribution: 'EUMETSAT Meteosat / NASA' }); satLayer.addTo(meteoRadarMapInstance); meteoRadarLayers = [satLayer]; meteoRadarFrames = [{ time: Math.floor(Date.now() / 1000), satellite: true, label: 'Satellite Meteosat live' }]; meteoRadarFrameIdx = 0; const slider = document.getElementById('radar-frame-slider'); if (slider) { slider.min = 0; slider.max = 0; slider.value = 0; } const timeLabel = document.getElementById('radar-frame-time'); if (timeLabel) timeLabel.textContent = 'Satellite Meteosat live'; return; } try {
                 const resp = await fetch('https://api.rainviewer.com/public/weather-maps.json');
                 const rv = await resp.json();
                 const host = rv?.host || 'https://tilecache.rainviewer.com';
@@ -6394,7 +6394,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
 
             const frame = meteoRadarFrames[meteoRadarFrameIdx];
             const timeLabel = document.getElementById('radar-frame-time');
-            if (frame && timeLabel && frame.nasa) { timeLabel.textContent = 'Satellite NASA (giornaliero)'; } else if (frame && timeLabel) {
+            if (frame && timeLabel && frame.satellite) { timeLabel.textContent = frame.label || 'Satellite Meteosat live'; } else if (frame && timeLabel) {
                 const d = new Date(frame.time * 1000);
                 const hh = String(d.getHours()).padStart(2, '0');
                 const mm = String(d.getMinutes()).padStart(2, '0');
