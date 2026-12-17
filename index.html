@@ -5386,7 +5386,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 clearRideProgramInput();
                 renderRidesList();
                 showToast('Uscita / Raduno aggiornato con successo!');
-                const dtSummary = dateTimes.map(dt => `${dt.date} ${dt.time}`).join(', ');
+                const dtSummary = dateTimes.map(dt => `${formatRideDateIt(dt.date)} ${dt.time}`).join(', ');
                 sendGroupPushNotification({
                     title: `Modifica Uscita: ${title}`,
                     message: `Aggiornata da ${me.name} • Ritrovo: ${meeting}${dtSummary ? ' (' + dtSummary + ')' : ''}`,
@@ -5660,6 +5660,22 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 }).join('')}</div>` : '<p class="text-[11px] text-stone-500 italic">Nessuna uscita programmata per questa giornata.</p>'}`;
         }
 
+        function formatRideDateIt(iso) {
+            const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(iso ?? '').trim());
+            if (!match) return iso;
+            return `${match[3].padStart(2, '0')}/${match[2].padStart(2, '0')}/${match[1]}`;
+        }
+
+        function rideDateTimeTimestamps(ride) {
+            const dts = Array.isArray(ride?.dateTimes) ? ride.dateTimes : [];
+            return dts.map(dt => {
+                if (!dt || !dt.date) return null;
+                const timePart = (dt.time && /^\d{2}:\d{2}$/.test(dt.time)) ? dt.time : '23:59';
+                const parsed = new Date(`${dt.date}T${timePart}:00`);
+                return Number.isNaN(parsed.getTime()) ? null : parsed.getTime();
+            }).filter(v => v !== null);
+        }
+
         function isRidePast(ride) {
             const dts = Array.isArray(ride?.dateTimes) ? ride.dateTimes : [];
             if (!dts.length) return false;
@@ -5682,11 +5698,24 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             const totalCount = document.getElementById('rides-total-count');
             if (totalCount) totalCount.textContent = `${rides.length} ${rides.length === 1 ? 'uscita' : 'uscite'}`;
 
-            container.innerHTML = rides.map(r => {
+            const sortedRides = [...rides].sort((a, b) => {
+                const aPast = isRidePast(a);
+                const bPast = isRidePast(b);
+                if (aPast !== bPast) return aPast ? 1 : -1;
+                const aTimestamps = rideDateTimeTimestamps(a);
+                const bTimestamps = rideDateTimeTimestamps(b);
+                const aFirst = aTimestamps.length ? Math.min(...aTimestamps) : null;
+                const bFirst = bTimestamps.length ? Math.min(...bTimestamps) : null;
+                if (aFirst === null && bFirst === null) return 0;
+                if (aFirst === null) return 1;
+                if (bFirst === null) return -1;
+                return aPast ? bFirst - aFirst : aFirst - bFirst;
+            });
+            container.innerHTML = sortedRides.map(r => {
                 const participantIds = Array.isArray(r.participants) ? r.participants : [];
                 const joined = Boolean(me && participantIds.includes(me.id));
                 const isPast = isRidePast(r);
-                const dtText = (r.dateTimes || []).map(dt => `${dt.date} alle ${dt.time}`).join(' • ');
+                const dtText = (r.dateTimes || []).map(dt => `${formatRideDateIt(dt.date)} alle ${dt.time}`).join(' • ');
                 const creatorPilot = pilots.find(p => p.id === r.creatorId);
                 const organizerDisplay = creatorPilot ? creatorPilot.name : (r.creatorName || 'Pilota');
                 const headcount = computeRideHeadcount(r);
@@ -6232,7 +6261,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     } catch (_) {}
                 }
                 if (Number.isFinite(rLat) && Number.isFinite(rLng) && radarRideMarkersGroup) {
-                    const dtText = (r.dateTimes || []).map(dt => `${dt.date} ${dt.time}`).join(', ');
+                    const dtText = (r.dateTimes || []).map(dt => `${formatRideDateIt(dt.date)} ${dt.time}`).join(', ');
                     const rideIcon = L.divIcon({
                         className: '',
                         html: `<div class="w-8 h-8 rounded-full bg-quad-600 border-2 border-white text-white flex items-center justify-center shadow-lg text-xs"><i class="fa-solid fa-flag-checkered"></i></div>`,
