@@ -5690,7 +5690,32 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             return Math.max(...timestamps) < now.getTime();
         }
 
+        let purgeOldPastRidesDone = false;
+
+        function purgeOldPastRides() {
+            if (purgeOldPastRidesDone) return;
+            if (typeof saveState !== 'function' || !getCurrentPilot()) return;
+            const now = Date.now();
+            const expired = (Array.isArray(rides) ? rides : []).filter(ride => {
+                const timestamps = rideDateTimeTimestamps(ride);
+                return timestamps.length && (now - Math.max(...timestamps) > 15 * 24 * 60 * 60 * 1000);
+            });
+            const expiredIds = expired.map(ride => ride.id).filter(id => id !== undefined && id !== null);
+            if (!expiredIds.length) return;
+            purgeOldPastRidesDone = true;
+            rides = rides.filter(ride => !expiredIds.includes(ride.id));
+            expiredIds.forEach(id => {
+                if (!deletedRecordIds.includes(String(id))) deletedRecordIds.push(String(id));
+            });
+            saveState(true, [
+                ...expiredIds.map(id => ({ type: 'delete', path: `rides/${id}` })),
+                { type: 'patch', path: 'deletedRecordIds', data: deletedRecordIds }
+            ]);
+            console.info(`Uscite passate da oltre 15 giorni eliminate: ${expiredIds.length}`);
+        }
+
         function renderRidesList() {
+            purgeOldPastRides();
             const container = document.getElementById('rides-list-container');
             const me = getCurrentPilot();
             if (!container) return;
