@@ -2934,18 +2934,40 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         async function syncOneSignalUserIdentity(OneSignalInstance) {
             try {
                 const os = OneSignalInstance || window.OneSignal;
-                if (!os) return;
+                if (!os || !os.User) return;
                 const me = getCurrentPilot();
                 if (me && me.email && typeof os.login === 'function') {
                     await os.login(String(me.email).trim().toLowerCase());
                 }
-                if (me && os.User && typeof os.User.addTags === 'function') {
+                if (me && typeof os.User.addTags === 'function') {
                     await os.User.addTags({
+                        group: 'GRUPPOQUAD',
+                        all_members: 'true',
                         pilot_id: String(me.id || ''),
                         pilot_name: String(me.name || ''),
+                        pilot_city: String(me.city || ''),
                         is_admin: isCurrentUserAdmin() ? 'true' : 'false'
                     });
                 }
+                const subId = os.User.PushSubscription?.id || null;
+                const optedIn = Boolean(os.User.PushSubscription?.optedIn);
+                window.oneSignalSubscriptionId = subId;
+                window.gqNotificationsEnabled = optedIn;
+                if (subId && me) {
+                    const subs = (me.pushSubscriptions && typeof me.pushSubscriptions === 'object' && !Array.isArray(me.pushSubscriptions)) ? { ...me.pushSubscriptions } : {};
+                    const prev = subs[subId] || {};
+                    subs[subId] = { optedIn, updatedAt: Date.now() };
+                    const anyOpted = Object.values(subs).some(x => x && x.optedIn) || optedIn;
+                    const changedPush = prev.optedIn !== optedIn || me.pushOptedIn !== anyOpted || (optedIn && me.pushSubscriptionId !== subId);
+                    me.pushSubscriptions = subs;
+                    me.pushOptedIn = anyOpted;
+                    if (optedIn) me.pushSubscriptionId = subId;
+                    if (changedPush && typeof saveState === 'function') {
+                        me.updatedAt = Date.now();
+                        saveState(true, [{ type: 'patch', path: `pilots/${me.id}`, data: me }]);
+                    }
+                }
+                if (typeof updatePushBellButtonUI === 'function') updatePushBellButtonUI(optedIn);
             } catch (err) {
                 console.warn('syncOneSignalUserIdentity warning:', err);
             }
@@ -3860,12 +3882,17 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 window.OneSignalDeferred.push(async OneSignal => {
                     try {
                         await syncOneSignalUserIdentity(OneSignal);
-                        const optedIn = Boolean(OneSignal.User?.PushSubscription?.optedIn);
+                        let optedIn = Boolean(OneSignal.User?.PushSubscription?.optedIn);
                         const nativePerm = (typeof Notification !== 'undefined') ? Notification.permission : 'default';
-                        if (!optedIn && nativePerm !== 'denied') {
+                        if (!optedIn && nativePerm === 'granted' && OneSignal.User?.PushSubscription?.optIn) {
+                            await OneSignal.User.PushSubscription.optIn();
+                        } else if (!optedIn && nativePerm !== 'denied') {
                             await OneSignal.Notifications.requestPermission();
-                            await syncOneSignalUserIdentity(OneSignal);
+                            if ((typeof Notification === 'undefined' || Notification.permission === 'granted') && OneSignal.User?.PushSubscription?.optIn) {
+                                await OneSignal.User.PushSubscription.optIn();
+                            }
                         }
+                        await syncOneSignalUserIdentity(OneSignal);
                     } catch (e) {
                         console.warn('Auto prompt push:', e);
                     }
