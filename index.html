@@ -3850,14 +3850,21 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
     }
 
     const reqBody = {
-      app_id: ONESIGNAL_APP_ID,
-      included_segments: ['Total Subscriptions', 'All'],
       target: 'all',
       broadcast: true,
       title: finalTitle,
       titolo: finalTitle,
+      heading: finalTitle,
+      subject: finalTitle,
+      notification_title: finalTitle,
       message: finalMessage,
       messaggio: finalMessage,
+      body: finalMessage,
+      text: finalMessage,
+      testo: finalMessage,
+      content: finalMessage,
+      headings: { en: finalTitle, it: finalTitle },
+      contents: { en: finalMessage, it: finalMessage },
       url: payload?.url || window.location.href
     };
 
