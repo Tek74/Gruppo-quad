@@ -1118,7 +1118,7 @@ body {
 
                     <button type="button" id="push-bell-btn" onclick="requestPushNotificationsPermission()" 
                             class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-bold text-emerald-400 flex items-center gap-1.5 transition cursor-pointer"
-                            title="Gestisci notifiche push su questo telefono/dispositivo">
+                            title="Attiva o disattiva le notifiche push su questo telefono/dispositivo">
                         <i id="push-bell-icon" class="fa-solid fa-bell"></i>
                         <span id="push-bell-label" class="hidden sm:inline">Avvisi Attivi</span>
                     </button>
@@ -3891,6 +3891,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                         await syncOneSignalUserIdentity(OneSignal);
                         let optedIn = Boolean(OneSignal.User?.PushSubscription?.optedIn);
                         const nativePerm = (typeof Notification !== 'undefined') ? Notification.permission : 'default';
+                        if (localStorage.getItem('gqPushUserDisabled') === '1') { await syncOneSignalUserIdentity(OneSignal); return; }
                         if (!optedIn && nativePerm === 'granted' && OneSignal.User?.PushSubscription?.optIn) {
                             await OneSignal.User.PushSubscription.optIn();
                         } else if (!optedIn && nativePerm !== 'denied') {
@@ -7687,7 +7688,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             const btn = document.getElementById('push-bell-btn');
             const icon = document.getElementById('push-bell-icon');
             const label = document.getElementById('push-bell-label');
-            if (label) label.textContent = enabled ? 'Avvisi Attivi' : 'Attiva Avvisi';
+            if (label) label.textContent = enabled ? 'Avvisi ON' : 'Avvisi OFF';
             if (icon) {
                 icon.className = enabled ? 'fa-solid fa-bell' : 'fa-regular fa-bell-slash';
             }
@@ -7703,23 +7704,32 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 window.OneSignalDeferred.push(async OneSignal => {
                     try {
                         const currentlyOpted = Boolean(OneSignal.User?.PushSubscription?.optedIn);
-                        if (!currentlyOpted) {
-                            await OneSignal.Notifications.requestPermission();
-                            if (OneSignal.User?.PushSubscription?.optIn) {
-                                await OneSignal.User.PushSubscription.optIn();
+                        if (currentlyOpted) {
+                            localStorage.setItem('gqPushUserDisabled', '1');
+                            if (OneSignal.User?.PushSubscription?.optOut) {
+                                await OneSignal.User.PushSubscription.optOut();
                             }
+                            await syncOneSignalUserIdentity(OneSignal);
+                            updatePushBellButtonUI(false);
+                            showToast('Notifiche disattivate su questo dispositivo. Tocca Avvisi OFF per riattivarle.');
+                            return;
+                        }
+                        localStorage.removeItem('gqPushUserDisabled');
+                        await OneSignal.Notifications.requestPermission();
+                        if ((typeof Notification === 'undefined' || Notification.permission === 'granted') && OneSignal.User?.PushSubscription?.optIn) {
+                            await OneSignal.User.PushSubscription.optIn();
                         }
                         await syncOneSignalUserIdentity(OneSignal);
                         const finalOpted = Boolean(OneSignal.User?.PushSubscription?.optedIn);
                         updatePushBellButtonUI(finalOpted);
                         if (finalOpted) {
-                            showToast('Notifiche push attive su questo dispositivo!');
+                            showToast('Notifiche push attive su questo dispositivo! Tocca Avvisi ON per disattivarle.');
                         } else {
                             showToast('Permesso notifiche non concesso: abilitalo dalle impostazioni del browser/telefono.', true);
                         }
                     } catch (e) {
-                        console.warn('Errore attivazione notifiche:', e);
-                        showToast('Impossibile attivare le notifiche push su questo browser.', true);
+                        console.warn('Errore attivazione/disattivazione notifiche:', e);
+                        showToast('Impossibile modificare le notifiche push su questo browser.', true);
                     }
                 });
             } else {
