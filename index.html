@@ -2862,6 +2862,20 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             return Array.from(mergedMap.values());
         }
 
+
+        function applyRemotePilotPhotos(mergedPilots, remotePilots) {
+            const remoteById = new Map((Array.isArray(remotePilots) ? remotePilots : []).map(p => [String(p.id), p]));
+            return (Array.isArray(mergedPilots) ? mergedPilots : []).map(pilot => {
+                const remote = remoteById.get(String(pilot.id));
+                if (!remote) return pilot;
+                const next = { ...pilot };
+                ['avatarPhoto', 'avatar', 'quadImg', 'activeVehicleId', 'vehicles'].forEach(field => {
+                    if (Object.prototype.hasOwnProperty.call(remote, field)) next[field] = remote[field];
+                });
+                return next;
+            });
+        }
+
         function formatPhoneForWhatsApp(phone) {
             if (!phone) return '';
             let digits = String(phone).replace(/[^0-9]/g, '');
@@ -3321,7 +3335,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             const remotePinReqs = firebaseNodeToArray(data.pinRecoveryRequests);
 
             if (remotePilots.length > 0) {
-                pilots = normalizePilotsList(mergeRecordsById(remotePilots, pilots, deletedPilotIds, false))
+                pilots = normalizePilotsList(applyRemotePilotPhotos(mergeRecordsById(remotePilots, pilots, deletedPilotIds, false), remotePilots))
                     .filter(p => !deletedPilotIds.includes(String(p.id)));
             } else {
                 pilots = normalizePilotsList(pilots).filter(p => !deletedPilotIds.includes(String(p.id)));
@@ -3617,7 +3631,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     const mergedDeletedPilotIds = Array.from(new Set([...remoteDeletedPilots, ...(Array.isArray(remote.deletedPilotIds) ? remote.deletedPilotIds : []), ...deletedPilotIds].filter(Boolean).map(String)));
                     const mergedDeletedRecordIds = Array.from(new Set([...remoteDeletedRecords, ...(Array.isArray(remote.deletedRecordIds) ? remote.deletedRecordIds : []), ...deletedRecordIds].filter(Boolean).map(String)));
 
-                    const mergedPilots = normalizePilotsList(mergeRecordsById(firebaseNodeToArray(remote.pilots), pilots, mergedDeletedPilotIds));
+                    const remotePilotsForMerge = firebaseNodeToArray(remote.pilots);
+                    const mergedPilots = normalizePilotsList(applyRemotePilotPhotos(mergeRecordsById(remotePilotsForMerge, pilots, mergedDeletedPilotIds), remotePilotsForMerge));
                     const mergedListings = mergeRecordsById(firebaseNodeToArray(remote.listings), listings, mergedDeletedRecordIds);
                     const mergedRides = mergeRecordsById(firebaseNodeToArray(remote.rides), rides, mergedDeletedRecordIds);
                     const mergedChat = mergeRecordsById(firebaseNodeToArray(remote.chatMessages), chatMessages, mergedDeletedRecordIds)
@@ -7935,7 +7950,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                                 deletedPilotIds = Array.from(new Set([...deletedPilotIds, String(recId)]));
                                 pilots = pilots.filter(p => String(p.id) !== String(recId));
                             } else if (patchData && typeof patchData === 'object') {
-                                const merged = mergeRecordsById([{ ...patchData, id: recId }], pilots, deletedPilotIds, false);
+                                const merged = applyRemotePilotPhotos(mergeRecordsById([{ ...patchData, id: recId }], pilots, deletedPilotIds, false), [{ ...patchData, id: recId }]);
                                 pilots = normalizePilotsList(merged).filter(p => !deletedPilotIds.includes(String(p.id)));
                             }
                             saveState(false);
