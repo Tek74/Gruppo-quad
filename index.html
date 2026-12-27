@@ -2036,6 +2036,39 @@ body {
                             </div>
 
                             <div id="garage-vehicles-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+
+                            <div class="border-t border-stone-800 pt-4 space-y-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h4 class="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                                        <i class="fa-solid fa-bell"></i> Le Mie Scadenze <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[9px]">SOLO TU</span>
+                                    </h4>
+                                    <span id="my-deadlines-summary" class="text-[10px] text-stone-400"></span>
+                                </div>
+                                <p class="text-[11px] text-stone-400">Bollo, assicurazione, revisione e tagliando dei tuoi mezzi. Le vedi solo tu nel tuo profilo: niente targa, niente importi, e gli avvisi arrivano solo a te, non a tutto il gruppo.</p>
+                                <div id="my-deadlines-alerts"></div>
+                                <div id="my-deadlines-list" class="space-y-2"></div>
+                                <form onsubmit="handleAddMyDeadline(event)" class="grid grid-cols-2 md:grid-cols-5 gap-2">
+                                    <select id="deadline-vehicle" required class="col-span-2 md:col-span-1 bg-mud-900 border border-stone-700 rounded-xl px-3 py-2.5 text-xs text-white"></select>
+                                    <select id="deadline-type" required class="bg-mud-900 border border-stone-700 rounded-xl px-3 py-2.5 text-xs text-white">
+                                        <option value="Assicurazione">Assicurazione</option>
+                                        <option value="Bollo">Bollo</option>
+                                        <option value="Revisione">Revisione</option>
+                                        <option value="Tagliando">Tagliando</option>
+                                        <option value="Gomme">Gomme</option>
+                                        <option value="Altro">Altro</option>
+                                    </select>
+                                    <input type="date" id="deadline-date" required class="bg-mud-900 border border-stone-700 rounded-xl px-3 py-2.5 text-xs text-white">
+                                    <select id="deadline-recurrence" class="bg-mud-900 border border-stone-700 rounded-xl px-3 py-2.5 text-xs text-white">
+                                        <option value="12">Ogni anno</option>
+                                        <option value="24">Ogni 2 anni</option>
+                                        <option value="6">Ogni 6 mesi</option>
+                                        <option value="0">Una volta</option>
+                                    </select>
+                                    <button type="submit" class="col-span-2 md:col-span-1 px-3.5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+                                        <i class="fa-solid fa-plus"></i> Aggiungi scadenza
+                                    </button>
+                                </form>
+                            </div>
                         </div>
 
                         <form onsubmit="handleSaveGarage(event)" class="space-y-6">
@@ -6738,6 +6771,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 }).join('');
             }
 
+            renderMyDeadlines(me);
+
             // Pannello Admin
             const adminPanel = document.getElementById('admin-management-panel');
             if (adminPanel) {
@@ -6770,6 +6805,126 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     `).join('');
                 }
             }
+        }
+
+        // ==================== LE MIE SCADENZE (private, solo pilota registrato) ====================
+        function myDeadlinesOf(me) {
+            if (!me) return [];
+            if (!Array.isArray(me.deadlines)) me.deadlines = [];
+            return me.deadlines;
+        }
+        function deadlineDaysLeft(dateStr) {
+            const today = new Date(); today.setHours(0,0,0,0);
+            const d = new Date(dateStr + 'T00:00:00');
+            return Math.round((d - today) / 86400000);
+        }
+        function formatDeadlineDate(dateStr) {
+            const d = new Date(dateStr + 'T00:00:00');
+            return isNaN(d) ? dateStr : d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+        function saveMyDeadlines(me) {
+            me.updatedAt = Date.now();
+            saveState(true, [{ type: 'patch', path: `pilots/${me.id}`, data: me }]);
+        }
+        function renderMyDeadlines(me) {
+            const listEl = document.getElementById('my-deadlines-list');
+            const alertsEl = document.getElementById('my-deadlines-alerts');
+            const summaryEl = document.getElementById('my-deadlines-summary');
+            const vehSel = document.getElementById('deadline-vehicle');
+            if (!listEl || !me) return;
+            if (vehSel) {
+                const prev = vehSel.value;
+                vehSel.innerHTML = (me.vehicles || []).map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.model)}</option>`).join('');
+                if (prev) vehSel.value = prev;
+            }
+            const items = [...myDeadlinesOf(me)].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+            const vehName = id => ((me.vehicles || []).find(v => String(v.id) === String(id)) || {}).model || 'Mezzo';
+            const urgent = items.filter(d => deadlineDaysLeft(d.date) <= 30);
+            if (summaryEl) summaryEl.textContent = items.length ? `${items.length} scadenze salvate` : '';
+            if (alertsEl) {
+                alertsEl.innerHTML = urgent.length ? `<div class="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 text-[11px] text-amber-200"><i class="fa-solid fa-triangle-exclamation mr-1"></i><strong>Avviso solo per te:</strong> ${urgent.map(d => {
+                    const days = deadlineDaysLeft(d.date);
+                    return `${escapeHtml(d.type)} ${escapeHtml(vehName(d.vehicleId))} ${days < 0 ? 'scaduta da ' + Math.abs(days) + ' giorni' : days === 0 ? 'scade oggi' : 'tra ' + days + ' giorni'}`;
+                }).join(' &bull; ')}</div>` : '';
+            }
+            listEl.innerHTML = items.length ? items.map(d => {
+                const days = deadlineDaysLeft(d.date);
+                const badge = days < 0
+                    ? '<span class="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-black">SCADUTA</span>'
+                    : days <= 30
+                        ? `<span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-[10px] font-black">${days === 0 ? 'OGGI' : 'TRA ' + days + ' GG'}</span>`
+                        : '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-black">OK</span>';
+                return `<div class="bg-mud-900 border ${days < 0 ? 'border-red-500/50' : days <= 30 ? 'border-amber-500/50' : 'border-stone-800'} rounded-2xl p-3 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                        <p class="text-xs font-black text-white truncate">${escapeHtml(d.type)} &bull; ${escapeHtml(vehName(d.vehicleId))}</p>
+                        <p class="text-[11px] text-stone-400">Scade il ${formatDeadlineDate(d.date)}${Number(d.recurrenceMonths) ? ' &bull; si ripete' : ''}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">${badge}
+                        <button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white text-[10px] font-bold cursor-pointer">Pagata</button>
+                        <button type="button" onclick="deleteMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold cursor-pointer">Elimina</button>
+                    </div>
+                </div>`;
+            }).join('') : '<p class="text-[11px] text-stone-500">Nessuna scadenza salvata. Aggiungi la prima qui sotto: mezzo, tipo e data.</p>';
+            checkMyDeadlineLocalAlerts(me, urgent, vehName);
+        }
+        function checkMyDeadlineLocalAlerts(me, urgent, vehName) {
+            try {
+                if (!urgent.length || !('Notification' in window) || Notification.permission !== 'granted') return;
+                const todayKey = new Date().toISOString().slice(0, 10);
+                urgent.forEach(d => {
+                    const key = `gqDeadlineAlert_${me.id}_${d.id}_${todayKey}`;
+                    if (localStorage.getItem(key)) return;
+                    localStorage.setItem(key, '1');
+                    const days = deadlineDaysLeft(d.date);
+                    new Notification('GRUPPOQUAD • Scadenza personale', {
+                        body: `${d.type} ${vehName(d.vehicleId)} ${days < 0 ? 'scaduta' : days === 0 ? 'scade oggi' : 'tra ' + days + ' giorni'} (${formatDeadlineDate(d.date)})`
+                    });
+                });
+            } catch (e) { /* avvisi locali non disponibili */ }
+        }
+        function handleAddMyDeadline(event) {
+            event.preventDefault();
+            const me = getCurrentPilot();
+            if (!me) return;
+            const vehicleId = document.getElementById('deadline-vehicle').value;
+            const type = document.getElementById('deadline-type').value;
+            const date = document.getElementById('deadline-date').value;
+            const recurrenceMonths = Number(document.getElementById('deadline-recurrence').value) || 0;
+            if (!vehicleId || !type || !date) return;
+            myDeadlinesOf(me).push({ id: 'dl_' + Date.now().toString(36), vehicleId, type, date, recurrenceMonths });
+            saveMyDeadlines(me);
+            renderMyDeadlines(me);
+            showToast('Scadenza salvata, la vedi solo tu.');
+        }
+        function markMyDeadlinePaid(deadlineId) {
+            const me = getCurrentPilot();
+            if (!me) return;
+            const d = myDeadlinesOf(me).find(x => String(x.id) === String(deadlineId));
+            if (!d) return;
+            const months = Number(d.recurrenceMonths) || 0;
+            if (months > 0) {
+                const next = new Date(d.date + 'T00:00:00');
+                const today = new Date(); today.setHours(0,0,0,0);
+                do { next.setMonth(next.getMonth() + months); } while (next <= today);
+                d.date = next.toISOString().slice(0, 10);
+                showToast('Segnata pagata, prossima scadenza ' + formatDeadlineDate(d.date) + '.');
+            } else {
+                me.deadlines = me.deadlines.filter(x => String(x.id) !== String(deadlineId));
+                showToast('Scadenza completata e rimossa.');
+            }
+            saveMyDeadlines(me);
+            renderMyDeadlines(me);
+        }
+        function deleteMyDeadline(deadlineId) {
+            const me = getCurrentPilot();
+            if (!me) return;
+            const d = myDeadlinesOf(me).find(x => String(x.id) === String(deadlineId));
+            showConfirmModal('Elimina scadenza', `Vuoi eliminare la scadenza "${d ? d.type : ''}"?`, () => {
+                me.deadlines = me.deadlines.filter(x => String(x.id) !== String(deadlineId));
+                saveMyDeadlines(me);
+                renderMyDeadlines(me);
+                showToast('Scadenza eliminata.');
+            });
         }
 
         function deleteGarageVehicle(vehId) {
