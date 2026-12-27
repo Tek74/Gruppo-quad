@@ -2069,6 +2069,14 @@ body {
                                     </button>
                                 </form>
                             </div>
+
+                            <div class="border-t border-stone-800 pt-4 space-y-3">
+                                <h4 class="text-xs font-black text-quad-400 uppercase tracking-wider flex items-center gap-2">
+                                    <i class="fa-solid fa-bell"></i> Quali Avvisi Vuoi Ricevere?
+                                </h4>
+                                <p class="text-[11px] text-stone-400">Scegli tu: puoi tenere solo la Radio, solo il Mercatino, solo le nuove Uscite, o quello che preferisci. Vale per il tuo profilo su questo dispositivo. Le scadenze personali restano sempre solo tue.</p>
+                                <div id="notify-prefs-list" class="flex flex-wrap gap-2"></div>
+                            </div>
                         </div>
 
                         <form onsubmit="handleSaveGarage(event)" class="space-y-6">
@@ -2978,9 +2986,18 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     await os.login(String(me.email).trim().toLowerCase());
                 }
                 if (me && typeof os.User.addTags === 'function') {
+                    const notifyPrefs = getNotifyPrefs(me);
                     await os.User.addTags({
                         group: 'GRUPPOQUAD',
                         all_members: 'true',
+                        notify_radio: notifyPrefs.radio ? 'true' : 'false',
+                        notify_mercatino: notifyPrefs.mercatino ? 'true' : 'false',
+                        notify_uscite: notifyPrefs.uscite ? 'true' : 'false',
+                        notify_video: notifyPrefs.video ? 'true' : 'false',
+                        notify_piloti: notifyPrefs.piloti ? 'true' : 'false',
+                        notify_meteo: notifyPrefs.meteo ? 'true' : 'false',
+                        notify_pagella: notifyPrefs.pagella ? 'true' : 'false',
+                        notify_generale: 'true',
                         pilot_id: String(me.id || ''),
                         pilot_name: String(me.name || ''),
                         pilot_city: String(me.city || ''),
@@ -3887,9 +3904,16 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
       return;
     }
 
+    const category = (typeof payload === 'object' && payload !== null && payload.category) ? String(payload.category) : 'generale';
     const reqBody = {
       target: 'all',
       broadcast: true,
+      category,
+      categoria: category,
+      // Filtro per categoria: ricevono solo i dispositivi con il tag notify_<categoria>=true
+      filters: [{ field: 'tag', key: 'notify_' + category, relation: '=', value: 'true' }],
+      tag_key: 'notify_' + category,
+      tag_value: 'true',
       title: finalTitle,
       titolo: finalTitle,
       heading: finalTitle,
@@ -4483,7 +4507,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             closeProposeVideoModal();
             renderCommunityVideoBoard();
             showToast('Video pubblicato nella bacheca community!');
-            sendGroupPushNotification({
+            sendGroupPushNotification({ category: 'video',
                 title: `Nuovo Video Community • ${me?.name || 'Pilota'}`,
                 message: `${title} (${category})`,
                 url: window.location.href
@@ -4822,7 +4846,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             renderMarketplace();
             renderDashboardData();
             showToast(`Stato annuncio aggiornato: ${newStatus}`);
-            sendGroupPushNotification({
+            sendGroupPushNotification({ category: 'mercatino',
                 title: `Annuncio Aggiornato (${newStatus})`,
                 message: `${item.title} • Modificato da ${me.name}`,
                 url: window.location.href
@@ -5197,13 +5221,13 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             renderDashboardData();
             const priceLabel = price > 0 ? `€ ${price}` : 'Prezzo su richiesta';
             if (editId) {
-                sendGroupPushNotification({
+                sendGroupPushNotification({ category: 'mercatino',
                     title: `Modifica Annuncio Mercatino • ${priceLabel}`,
                     message: `${title} (${status}) aggiornato da ${me.name}`,
                     url: window.location.href
                 });
             } else {
-                sendGroupPushNotification({
+                sendGroupPushNotification({ category: 'mercatino',
                     title: `Nuovo Annuncio Mercatino • ${priceLabel}`,
                     message: `${title} (${category}) da ${targetSellerName}`,
                     url: window.location.href
@@ -5484,7 +5508,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 renderRidesList();
                 showToast('Uscita / Raduno aggiornato con successo!');
                 const dtSummary = dateTimes.map(dt => `${formatRideDateIt(dt.date)} ${dt.time}`).join(', ');
-                sendGroupPushNotification({
+                sendGroupPushNotification({ category: 'uscite',
                     title: `Modifica Uscita: ${title}`,
                     message: `Aggiornata da ${me.name} • Ritrovo: ${meeting}${dtSummary ? ' (' + dtSummary + ')' : ''}`,
                     url: window.location.href
@@ -5517,7 +5541,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             renderRidesList();
             showToast('Nuova uscita pubblicata e notificata al gruppo!');
 
-            sendGroupPushNotification({
+            sendGroupPushNotification({ category: 'uscite',
                 title: `Nuova Uscita: ${title}`,
                 message: `Organizzata da ${me.name} • Ritrovo: ${meeting}`,
                 url: window.location.href
@@ -6152,7 +6176,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             saveState(true, [{ type: 'patch', path: `chatMessages/${newMsg.id}`, data: newMsg }]);
             renderChatMessages();
             showToast('Bollettino meteo inviato in Radio Squadra!');
-            sendGroupPushNotification({
+            sendGroupPushNotification({ category: 'meteo',
                 title: `Bollettino Meteo • ${currentMeteoTarget.name}`,
                 message: text.slice(0, 140),
                 url: window.location.href
@@ -6713,7 +6737,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             input.value = '';
             saveState(true, [{ type: 'patch', path: `chatMessages/${newMsg.id}`, data: newMsg }]);
             renderChatMessages();
-            sendGroupPushNotification({
+            sendGroupPushNotification({ category: 'radio',
                 title: `Radio Squadra • ${me.name}`,
                 message: text.slice(0, 140),
                 url: window.location.href
@@ -6772,6 +6796,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
 
             renderMyDeadlines(me);
+            renderNotifyPrefs(me);
 
             // Pannello Admin
             const adminPanel = document.getElementById('admin-management-panel');
@@ -6805,6 +6830,48 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     `).join('');
                 }
             }
+        }
+
+        // ==================== PREFERENZE AVVISI PER CATEGORIA ====================
+        const NOTIFY_CATEGORIES = [
+            { key: 'radio', label: 'Radio Squadra', icon: 'fa-walkie-talkie' },
+            { key: 'mercatino', label: 'Mercatino', icon: 'fa-store' },
+            { key: 'uscite', label: 'Nuove Uscite', icon: 'fa-route' },
+            { key: 'video', label: 'Video', icon: 'fa-video' },
+            { key: 'piloti', label: 'Nuovi Piloti', icon: 'fa-user-plus' },
+            { key: 'meteo', label: 'Meteo', icon: 'fa-cloud-sun-rain' },
+            { key: 'pagella', label: 'Pagella Quad', icon: 'fa-star' }
+        ];
+        function getNotifyPrefs(me) {
+            const saved = (me && me.notifyPrefs && typeof me.notifyPrefs === 'object') ? me.notifyPrefs : {};
+            const prefs = {};
+            NOTIFY_CATEGORIES.forEach(c => { prefs[c.key] = saved[c.key] !== false; });
+            return prefs;
+        }
+        function renderNotifyPrefs(me) {
+            const el = document.getElementById('notify-prefs-list');
+            if (!el || !me) return;
+            const prefs = getNotifyPrefs(me);
+            el.innerHTML = NOTIFY_CATEGORIES.map(c => {
+                const on = prefs[c.key];
+                return `<button type="button" onclick="toggleNotifyPref('${c.key}')" class="px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${on ? 'bg-quad-600 border-quad-500 text-white' : 'bg-mud-900 border-stone-700 text-stone-500'}">
+                    <i class="fa-solid ${c.icon}"></i> ${c.label} <span>${on ? 'ON' : 'OFF'}</span>
+                </button>`;
+            }).join('');
+        }
+        function toggleNotifyPref(key) {
+            const me = getCurrentPilot();
+            if (!me) return;
+            me.notifyPrefs = getNotifyPrefs(me);
+            me.notifyPrefs[key] = !me.notifyPrefs[key];
+            me.updatedAt = Date.now();
+            saveState(true, [{ type: 'patch', path: `pilots/${me.id}`, data: me }]);
+            renderNotifyPrefs(me);
+            if (window.OneSignalDeferred) {
+                window.OneSignalDeferred.push(async OneSignal => { await syncOneSignalUserIdentity(OneSignal); });
+            }
+            const cat = NOTIFY_CATEGORIES.find(c => c.key === key);
+            showToast(`Avvisi ${cat ? cat.label : key}: ${me.notifyPrefs[key] ? 'ON' : 'OFF'}`);
         }
 
         // ==================== LE MIE SCADENZE (private, solo pilota registrato) ====================
@@ -7289,7 +7356,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             closeNewPilotModal();
             enterAppShell();
             showToast(`Benvenuto nella squadra, ${firstName}!`);
-            sendGroupPushNotification({
+            sendGroupPushNotification({ category: 'piloti',
                 title: `Nuovo Pilota in Squadra: ${firstName} ${lastName}!`,
                 message: `${quad} (${cc}cc)${city ? ' • ' + city : ''}`,
                 url: window.location.href
@@ -8045,7 +8112,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 showToast('Pagella del Quad salvata con successo!');
                 const me = getCurrentPilot();
                 const activeVeh = getPilotActiveVehicle(featuredPilot);
-                sendGroupPushNotification({
+                sendGroupPushNotification({ category: 'pagella',
                     title: `Pagella Quad Aggiornata: ${activeVeh?.model || featuredPilot.name}`,
                     message: `Scheda di ${featuredPilot.name} aggiornata${me ? ' da ' + me.name : ''}${velMax ? ' • Vel. Max: ' + velMax : ''}`,
                     url: window.location.href
