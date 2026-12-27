@@ -4080,7 +4080,6 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 qotwState.weekKey = weekKey;
                 qotwState.pilotId = chosen.id;
                 qotwState.history = cleanHistory;
-                qotwState.likes = {};
                 qotwState.updatedAt = Date.now();
                 changed = true;
             } else {
@@ -4169,9 +4168,15 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             updateQotwLikeUI();
         }
 
+        function getVehicleLikes(pilot, veh) {
+            const stored = (pilot && Array.isArray(pilot.vehicles)) ? pilot.vehicles.find(v => v && v.id === veh.id) : null;
+            return (stored && stored.likes) || veh.likes || {};
+        }
+
         function updateQotwLikeUI() {
             const me = getCurrentPilot();
-            const likesObj = qotwState.likes || {};
+            const featuredPilot = ensureWeeklyQuadSelection();
+            const likesObj = featuredPilot ? getVehicleLikes(featuredPilot, getPilotActiveVehicle(featuredPilot)) : {};
             const count = Object.keys(likesObj).length;
             const liked = Boolean(me && likesObj[me.id]);
 
@@ -4187,14 +4192,24 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             if (event) event.stopPropagation();
             const me = getCurrentPilot();
             if (!me) return;
-            if (!qotwState.likes) qotwState.likes = {};
-            if (qotwState.likes[me.id]) {
-                delete qotwState.likes[me.id];
-            } else {
-                qotwState.likes[me.id] = true;
+            const featuredPilot = ensureWeeklyQuadSelection();
+            if (!featuredPilot) return;
+            const veh = getPilotActiveVehicle(featuredPilot);
+            if (!Array.isArray(featuredPilot.vehicles)) featuredPilot.vehicles = [];
+            let stored = featuredPilot.vehicles.find(v => v && v.id === veh.id);
+            if (!stored) {
+                stored = { id: veh.id, model: veh.model, cc: veh.cc, type: veh.type, drive: veh.drive, tire: veh.tire, photo: veh.photo || '' };
+                featuredPilot.vehicles.push(stored);
+                if (!featuredPilot.activeVehicleId) featuredPilot.activeVehicleId = veh.id;
             }
-            qotwState.updatedAt = Date.now();
-            saveState(true, [{ type: 'patch', path: 'qotwState', data: qotwState }]);
+            if (!stored.likes) stored.likes = {};
+            if (stored.likes[me.id]) {
+                delete stored.likes[me.id];
+            } else {
+                stored.likes[me.id] = true;
+            }
+            featuredPilot.updatedAt = Date.now();
+            saveState(true, [{ type: 'patch', path: `pilots/${featuredPilot.id}`, data: featuredPilot }]);
             updateQotwLikeUI();
         }
 
