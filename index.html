@@ -228,6 +228,11 @@ body {
         .leaflet-container {
             background: #141210 !important;
             border-radius: 1rem;
+            /* Contiene i livelli interni Leaflet (z-index 400-1000) dentro la mappa,
+               così non coprono header e menu inferiore su mobile */
+            position: relative;
+            z-index: 0;
+            isolation: isolate;
         }
         .custom-quad-marker {
             display: flex;
@@ -1062,7 +1067,7 @@ body {
 
     <!-- ==================== APPLICAZIONE PRINCIPALE ==================== -->
     <div id="app-shell" class="hidden min-h-screen flex flex-col pb-20 md:pb-0">
-        <header class="sticky top-0 z-30 bg-mud-900/95 backdrop-blur-md border-b border-stone-800">
+        <header class="sticky top-0 z-[1200] bg-mud-900/95 backdrop-blur-md border-b border-stone-800">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                     <img id="header-user-avatar" src="" onerror="this.onerror=null; this.src=FALLBACK_QUAD_SVG;" alt="Avatar Pilota"
@@ -1139,7 +1144,7 @@ body {
             </div>
         </header>
 
-        <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-mud-900/95 backdrop-blur-md border-t border-stone-800 grid grid-cols-9 py-1.5 px-1">
+        <nav class="md:hidden fixed bottom-0 inset-x-0 z-[1200] bg-mud-900/95 backdrop-blur-md border-t border-stone-800 grid grid-cols-9 py-1.5 px-1">
             <button type="button" data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-tab-btn flex flex-col items-center justify-center py-1 text-quad-500 text-[10px] font-bold cursor-pointer">
                 <i class="fa-solid fa-gauge-high text-sm mb-0.5"></i>Home
             </button>
