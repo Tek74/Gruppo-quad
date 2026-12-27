@@ -4107,13 +4107,32 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             return '★'.repeat(n) + '☆'.repeat(5 - n);
         }
 
+        // Pagella legata al MEZZO (vehicle.qotwReview), non al pilota
+        function getVehicleQotwReview(pilot, veh) {
+            if (!pilot || !veh) return null;
+            const stored = Array.isArray(pilot.vehicles) ? pilot.vehicles.find(v => v && v.id === veh.id) : null;
+            if (stored && stored.qotwReview) return stored.qotwReview;
+            if (veh.qotwReview) return veh.qotwReview;
+            return null;
+        }
+        function setVehicleQotwReview(pilot, veh, review) {
+            if (!Array.isArray(pilot.vehicles)) pilot.vehicles = [];
+            let stored = pilot.vehicles.find(v => v && v.id === veh.id);
+            if (!stored) {
+                stored = { id: veh.id, model: veh.model, cc: veh.cc, type: veh.type, drive: veh.drive, tire: veh.tire, photo: veh.photo || '' };
+                pilot.vehicles.push(stored);
+                if (!pilot.activeVehicleId) pilot.activeVehicleId = veh.id;
+            }
+            stored.qotwReview = review;
+        }
+
         function renderQuadOfTheWeek() {
             const featuredPilot = ensureWeeklyQuadSelection();
             if (!featuredPilot) return;
             const veh = getPilotActiveVehicle(featuredPilot);
             const me = getCurrentPilot();
             const isOwner = me && (me.id === featuredPilot.id || me.isAdmin);
-            const rev = featuredPilot.qotwReview || null;
+            const rev = getVehicleQotwReview(featuredPilot, veh);
 
             const imgEl = document.getElementById('qotwImg');
             if (imgEl) imgEl.src = veh.photo || window.FALLBACK_QUAD_SVG;
@@ -4189,7 +4208,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             document.getElementById('qotwModalImg').src = veh.photo || window.FALLBACK_QUAD_SVG;
             document.getElementById('qotwModalModel').textContent = `${veh.model} (${veh.cc}cc)`;
             document.getElementById('qotwModalOwner').textContent = `Rider: ${featuredPilot.name} • ${featuredPilot.city}`;
-            const rev = featuredPilot.qotwReview;
+            const rev = getVehicleQotwReview(featuredPilot, veh);
             document.getElementById('qotwModalMods').innerHTML = `<strong class="text-white">Allestimento:</strong> ${escapeHtml((rev && rev.modifiche) || `${veh.type} • ${veh.drive}`)}`;
 
             const editBtn = document.getElementById('qotwToggleEditBtn');
@@ -4219,7 +4238,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
 
         function renderQotwReviewView(pilot, canEdit) {
             const container = document.getElementById('qotwReviewView');
-            const p = pilot.qotwReview;
+            const p = getVehicleQotwReview(pilot, getPilotActiveVehicle(pilot));
             if (!p) {
                 container.innerHTML = `
                     <div class="bg-quad-500/10 border border-dashed border-quad-500/40 rounded-2xl p-5 text-center text-xs sm:text-sm text-stone-300">
@@ -8053,7 +8072,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             document.getElementById('qotwToggleEditBtn')?.addEventListener('click', () => {
                 const featuredPilot = ensureWeeklyQuadSelection();
                 if (!featuredPilot) return;
-                const rev = featuredPilot.qotwReview || {};
+                const rev = getVehicleQotwReview(featuredPilot, getPilotActiveVehicle(featuredPilot)) || {};
                 document.getElementById('qotwInputModifiche').value = rev.modifiche || '';
                 document.getElementById('qotwInputCurvaNote').value = rev.curvaNote || '';
                 setQotwPickerVal('qotwInputCurvaVoto', rev.curvaVoto || 4);
@@ -8086,7 +8105,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 const rawVel = document.getElementById('qotwInputVelMax').value.trim();
                 const velMax = rawVel && !/km\/h/i.test(rawVel) && /^\d+([.,]\d+)?$/.test(rawVel) ? `${rawVel} km/h` : rawVel;
 
-                featuredPilot.qotwReview = {
+                setVehicleQotwReview(featuredPilot, getPilotActiveVehicle(featuredPilot), {
                     modifiche: document.getElementById('qotwInputModifiche').value.trim(),
                     curvaVoto: Number(document.getElementById('qotwInputCurvaVoto').value) || 4,
                     curvaNote: document.getElementById('qotwInputCurvaNote').value.trim(),
@@ -8099,7 +8118,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     freni: document.getElementById('qotwInputFreni').value.trim(),
                     noteLibere: document.getElementById('qotwInputNoteLibere').value.trim(),
                     updatedAt: Date.now()
-                };
+                });
                 featuredPilot.updatedAt = Date.now();
 
                 saveState(true, [{ type: 'patch', path: `pilots/${featuredPilot.id}`, data: featuredPilot }]);
