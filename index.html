@@ -8714,6 +8714,22 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
         }
 
+        let gpsProWakeLock = null;
+        async function requestGpsProWakeLock() {
+            try {
+                if ('wakeLock' in navigator && !gpsProWakeLock) {
+                    gpsProWakeLock = await navigator.wakeLock.request('screen');
+                    gpsProWakeLock.addEventListener('release', () => { gpsProWakeLock = null; });
+                }
+            } catch (e) { /* schermo sempre acceso non disponibile */ }
+        }
+        async function releaseGpsProWakeLock() {
+            try { if (gpsProWakeLock) { await gpsProWakeLock.release(); gpsProWakeLock = null; } } catch (e) {}
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && gpsProWatchId !== null) requestGpsProWakeLock();
+        });
+
         function startGpsProTracking() {
             const me = typeof getCurrentPilot === 'function' ? getCurrentPilot() : null;
             if (!me) {
@@ -8736,6 +8752,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 gpsProStartedAt = Date.now() - gpsProElapsedBeforePause;
             }
             gpsProIsPaused = false;
+            requestGpsProWakeLock();
             initGpsProMap();
             setGpsProStatus('Ricerca GPS…', 'text-amber-300');
             gpsProWatchId = navigator.geolocation.watchPosition(
@@ -8822,6 +8839,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         }
 
         function pauseGpsProTracking() {
+            releaseGpsProWakeLock();
             if (gpsProWatchId !== null && navigator.geolocation) {
                 navigator.geolocation.clearWatch(gpsProWatchId);
                 gpsProWatchId = null;
@@ -8839,6 +8857,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         }
 
         function stopGpsProTracking() {
+            releaseGpsProWakeLock();
             const me = typeof getCurrentPilot === 'function' ? getCurrentPilot() : null;
             pauseGpsProTracking();
             if (!me || gpsProTrackPoints.length < 2) {
