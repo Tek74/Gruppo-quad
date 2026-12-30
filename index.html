@@ -6708,13 +6708,30 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
         }
 
-        function renderChatMessages() {
+        let isPurgingOldChat=false;
+        function purgeOldChatMessages(){
+            if(isPurgingOldChat || !getCurrentPilot()) return;
+            const cutoff=new Date(); cutoff.setMonth(cutoff.getMonth()-3);
+            const old=chatMessages.filter(m=>m && Number(m.timestamp) && Number(m.timestamp)<cutoff.getTime());
+            if(!old.length) return;
+            isPurgingOldChat=true;
+            const oldIds=old.map(m=>String(m.id));
+            deletedRecordIds=Array.from(new Set([...deletedRecordIds.map(String),...oldIds]));
+            chatMessages=chatMessages.filter(m=>!oldIds.includes(String(m.id)));
+            lastLocalMutationAt=Date.now();
+            saveState(true,[...oldIds.map(id=>({type:'delete',path:`chatMessages/${id}`})),{type:'patch',path:'deletedRecordIds',data:deletedRecordIds}]);
+            isPurgingOldChat=false;
+        }
+        function renderChatMessages(forceBottom=false) {
+            purgeOldChatMessages();
             const box = document.getElementById('chat-messages-box');
             const me = getCurrentPilot();
             const isAdmin = isCurrentUserAdmin();
             if (me) document.getElementById('chat-sender-badge').textContent = me.name;
             if (!box) return;
 
+            const prevScrollTop=box.scrollTop, prevScrollHeight=box.scrollHeight;
+            const wasNearBottom=(prevScrollHeight-prevScrollTop-box.clientHeight)<100;
             const excluded = new Set(deletedRecordIds.map(String));
             const visibleMessages = chatMessages.filter(m => m && !excluded.has(String(m.id)));
 
@@ -6748,7 +6765,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     </div>
                 `;
             }).join('');
-            box.scrollTop = box.scrollHeight;
+            if(forceBottom || wasNearBottom || prevScrollHeight===0) box.scrollTop=box.scrollHeight;
+            else box.scrollTop=prevScrollTop+(box.scrollHeight-prevScrollHeight);
         }
 
         function handleSendChat(event) {
@@ -6770,7 +6788,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             lastLocalMutationAt = Date.now();
             input.value = '';
             saveState(true, [{ type: 'patch', path: `chatMessages/${newMsg.id}`, data: newMsg }]);
-            renderChatMessages();
+            renderChatMessages(true);
             sendGroupPushNotification({ category: 'radio',
                 title: `Radio Squadra • ${me.name}`,
                 message: text.slice(0, 140),
