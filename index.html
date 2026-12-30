@@ -6940,7 +6940,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
             const items = [...myDeadlinesOf(me)].sort((a, b) => String(a.date).localeCompare(String(b.date)));
             const vehName = id => ((me.vehicles || []).find(v => String(v.id) === String(id)) || {}).model || 'Mezzo';
-            const urgent = items.filter(d => deadlineDaysLeft(d.date) <= 30);
+            const urgent = items.filter(d => !d.paid && deadlineDaysLeft(d.date) <= 30);
             if (summaryEl) summaryEl.textContent = items.length ? `${items.length} scadenze salvate` : '';
             if (alertsEl) {
                 alertsEl.innerHTML = urgent.length ? `<div class="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 text-[11px] text-amber-200"><i class="fa-solid fa-triangle-exclamation mr-1"></i><strong>Avviso solo per te:</strong> ${urgent.map(d => {
@@ -6950,7 +6950,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
             listEl.innerHTML = items.length ? items.map(d => {
                 const days = deadlineDaysLeft(d.date);
-                const badge = days < 0
+                const badge = d.paid ? '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-black">PAGATA</span>' : days < 0
                     ? '<span class="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-black">SCADUTA</span>'
                     : days <= 30
                         ? `<span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-[10px] font-black">${days === 0 ? 'OGGI' : 'TRA ' + days + ' GG'}</span>`
@@ -6961,7 +6961,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                         <p class="text-[11px] text-stone-400">Scade il ${formatDeadlineDate(d.date)}${Number(d.recurrenceMonths) ? ' &bull; si ripete' : ''}</p>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">${badge}
-                        <button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white text-[10px] font-bold cursor-pointer">Pagata</button>
+                        ${(d.paid||d.lastPaid) ? `<button type="button" onclick="reopenMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-white text-[10px] font-bold cursor-pointer">Riapri</button>${d.lastPaid?`<button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-400 text-[10px] font-bold cursor-pointer">Pagata</button>`:''}` : `<button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white text-[10px] font-bold cursor-pointer">Pagata</button>`}
+                        <button type="button" onclick="editMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-600 text-sky-400 hover:text-white text-[10px] font-bold cursor-pointer">Modifica</button>
                         <button type="button" onclick="deleteMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold cursor-pointer">Elimina</button>
                     </div>
                 </div>`;
@@ -6983,6 +6984,9 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 });
             } catch (e) { /* avvisi locali non disponibili */ }
         }
+        let editingDeadlineId=null;
+        function editMyDeadline(id){const me=getCurrentPilot();const d=myDeadlinesOf(me).find(x=>String(x.id)===String(id));if(!d)return;editingDeadlineId=id;document.getElementById('deadline-vehicle').value=d.vehicleId;document.getElementById('deadline-type').value=d.type;document.getElementById('deadline-date').value=d.paid?d.paid.date:d.date;document.getElementById('deadline-recurrence').value=d.recurrenceMonths||0;document.getElementById('deadline-date').scrollIntoView({behavior:'smooth',block:'center'});showToast('Modifica scadenza: cambia i dati e salva.');}
+        function reopenMyDeadline(id){const me=getCurrentPilot();const d=myDeadlinesOf(me).find(x=>String(x.id)===String(id));if(!d)return;if(d.paid){d.date=d.paid.date;delete d.paid;}else if(d.lastPaid){d.date=d.lastPaid.date;delete d.lastPaid;}else if(Number(d.recurrenceMonths)>0){const prev=new Date(d.date+'T00:00:00');prev.setMonth(prev.getMonth()-Number(d.recurrenceMonths));d.date=prev.toISOString().slice(0,10);}saveMyDeadlines(me);renderMyDeadlines(me);showToast('Scadenza riaperta, non pagata.');}
         function handleAddMyDeadline(event) {
             event.preventDefault();
             const me = getCurrentPilot();
@@ -6992,7 +6996,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             const date = document.getElementById('deadline-date').value;
             const recurrenceMonths = Number(document.getElementById('deadline-recurrence').value) || 0;
             if (!vehicleId || !type || !date) return;
-            myDeadlinesOf(me).push({ id: 'dl_' + Date.now().toString(36), vehicleId, type, date, recurrenceMonths });
+            if(editingDeadlineId){const d=myDeadlinesOf(me).find(x=>String(x.id)===String(editingDeadlineId));if(d){Object.assign(d,{vehicleId,type,date,recurrenceMonths});delete d.paid;delete d.lastPaid;}editingDeadlineId=null;}else myDeadlinesOf(me).push({ id: 'dl_' + Date.now().toString(36), vehicleId, type, date, recurrenceMonths });
             saveMyDeadlines(me);
             renderMyDeadlines(me);
             showToast('Scadenza salvata, la vedi solo tu.');
@@ -7007,11 +7011,12 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 const next = new Date(d.date + 'T00:00:00');
                 const today = new Date(); today.setHours(0,0,0,0);
                 do { next.setMonth(next.getMonth() + months); } while (next <= today);
+                d.lastPaid = { date: d.date, paidAt: Date.now() };
                 d.date = next.toISOString().slice(0, 10);
                 showToast('Segnata pagata, prossima scadenza ' + formatDeadlineDate(d.date) + '.');
             } else {
-                me.deadlines = me.deadlines.filter(x => String(x.id) !== String(deadlineId));
-                showToast('Scadenza completata e rimossa.');
+                d.paid = { date: d.date, paidAt: Date.now() };
+                showToast('Segnata pagata. Puoi riaprirla con Riapri.');
             }
             saveMyDeadlines(me);
             renderMyDeadlines(me);
