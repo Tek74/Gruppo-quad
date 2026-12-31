@@ -1340,6 +1340,17 @@ body {
                             </div>
                         </div>
                     </article>
+
+                    <div class="bg-mud-950 border border-stone-800 rounded-2xl p-4 sm:p-5">
+                        <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+                            <div>
+                                <h3 class="text-base sm:text-lg font-black text-white">Classifica like ❤️</h3>
+                                <p class="text-xs text-stone-400">I quad più gettonati: a fine anno faremo la classifica finale 🎊</p>
+                            </div>
+                            <span class="text-[11px] font-bold text-quad-400 uppercase tracking-wider">Top 10</span>
+                        </div>
+                        <ol id="qotwLikeRanking" class="space-y-2 max-h-80 overflow-y-auto overscroll-contain pr-1" aria-label="Classifica dei quad con più like"></ol>
+                    </div>
                 </section>
 
                 <div class="bg-mud-900/90 border border-emerald-500/25 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2770,7 +2781,8 @@ body {
             updatedAt: 0,
             history: [],
             likes: {},
-            reviews: {}
+            reviews: {},
+            pushNotifications: {}
         };
 window.activeCloudSavesCount = window.activeCloudSavesCount || 0;
 var activeCloudSavesCount = window.activeCloudSavesCount;
@@ -3108,7 +3120,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     updatedAt: Number(storedQotw.updatedAt) || 0,
                     history: Array.isArray(storedQotw.history) ? storedQotw.history : [],
                     likes: (storedQotw.likes && typeof storedQotw.likes === 'object') ? storedQotw.likes : {},
-                    reviews: (storedQotw.reviews && typeof storedQotw.reviews === 'object') ? storedQotw.reviews : {}
+                    reviews: (storedQotw.reviews && typeof storedQotw.reviews === 'object') ? storedQotw.reviews : {},
+                    pushNotifications: (storedQotw.pushNotifications && typeof storedQotw.pushNotifications === 'object') ? storedQotw.pushNotifications : {}
                 };
             }
 
@@ -3479,7 +3492,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     history: mergedHistory,
                     likes: baseQ.weekKey === otherQ.weekKey
                         ? { ...(otherQ.likes || {}), ...(baseQ.likes || {}) }
-                        : { ...(baseQ.likes || {}) }
+                        : { ...(baseQ.likes || {}) },
+                    pushNotifications: { ...(otherQ.pushNotifications || {}), ...(baseQ.pushNotifications || {}) }
                 };
             }
             const admin = pilots.find(p => (p.email || '').toLowerCase() === 'tecchionicola@gmail.com');
@@ -3735,6 +3749,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                         likes: baseQ.weekKey === otherQ.weekKey
                             ? { ...(otherQ.likes || {}), ...(baseQ.likes || {}) }
                             : { ...(baseQ.likes || {}) },
+                        pushNotifications: { ...(otherQ.pushNotifications || {}), ...(baseQ.pushNotifications || {}) },
                         updatedAt: Math.max(Number(localQ.updatedAt) || 0, Number(remoteQ.updatedAt) || 0, Date.now())
                     };
 
@@ -3889,7 +3904,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
 
         async function sendGroupPushNotification(payload) {
   try {
-    if (typeof PUSH_BACKEND_URL !== 'string' || !PUSH_BACKEND_URL.startsWith('http')) return;
+    if (typeof PUSH_BACKEND_URL !== 'string' || !PUSH_BACKEND_URL.startsWith('http')) return false;
 
     const finalTitle = (typeof payload === 'object' && payload !== null)
       ? (payload.title || payload.titolo || 'GRUPPOQUAD')
@@ -3901,19 +3916,46 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
 
     if (!finalMessage.trim()) {
       console.warn('[GRUPPOQUAD Push] Invio annullato: testo del messaggio mancante.', payload);
-      return;
+      return false;
     }
 
     const category = (typeof payload === 'object' && payload !== null && payload.category) ? String(payload.category) : 'generale';
+    const targetPilot = (typeof payload === 'object' && payload !== null && payload.targetPilot && typeof payload.targetPilot === 'object')
+      ? payload.targetPilot
+      : null;
+    const targetPilotId = targetPilot ? String(targetPilot.id || '') : '';
+    const targetEmail = targetPilot ? String(targetPilot.email || '').trim().toLowerCase() : '';
+    const targetSubscriptionIds = targetPilot
+      ? Array.from(new Set([
+          ...Object.entries((targetPilot.pushSubscriptions && typeof targetPilot.pushSubscriptions === 'object') ? targetPilot.pushSubscriptions : {})
+            .filter(([, sub]) => sub && sub.optedIn)
+            .map(([id]) => String(id)),
+          ...(targetPilot.pushOptedIn && targetPilot.pushSubscriptionId ? [String(targetPilot.pushSubscriptionId)] : [])
+        ].filter(Boolean)))
+      : [];
+
+    // Una push mirata senza un destinatario certo NON deve mai ricadere
+    // nell'invio a tutto il gruppo.
+    if (targetPilot && (!targetPilotId || (!targetEmail && !targetSubscriptionIds.length))) {
+      console.warn('[GRUPPOQUAD Push] Invio mirato annullato: destinatario senza email/subscription valida.');
+      return false;
+    }
+
     const reqBody = {
-      target: 'all',
-      broadcast: true,
+      target: targetPilot ? 'pilot' : 'all',
+      broadcast: !targetPilot,
       category,
       categoria: category,
-      // Filtro per categoria: ricevono solo i dispositivi con il tag notify_<categoria>=true
-      filters: [{ field: 'tag', key: 'notify_' + category, relation: '=', value: 'true' }],
-      tag_key: 'notify_' + category,
-      tag_value: 'true',
+      // Gruppo: filtro categoria. Pilota singolo: pilot_id + categoria,
+      // oltre a external_id/subscription del solo pilota scelto.
+      filters: targetPilot
+        ? [
+            { field: 'tag', key: 'pilot_id', relation: '=', value: targetPilotId },
+            { field: 'tag', key: 'notify_' + category, relation: '=', value: 'true' }
+          ]
+        : [{ field: 'tag', key: 'notify_' + category, relation: '=', value: 'true' }],
+      tag_key: targetPilot ? 'pilot_id' : 'notify_' + category,
+      tag_value: targetPilot ? targetPilotId : 'true',
       title: finalTitle,
       titolo: finalTitle,
       heading: finalTitle,
@@ -3930,6 +3972,35 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
       url: payload?.url || window.location.href
     };
 
+    if (targetPilot) {
+      reqBody.targetPilotId = targetPilotId;
+      reqBody.target_pilot_id = targetPilotId;
+      reqBody.pilot_id = targetPilotId;
+      reqBody.targetEmail = targetEmail;
+      reqBody.external_id = targetEmail;
+      reqBody.include_external_user_ids = targetEmail ? [targetEmail] : [];
+      reqBody.include_aliases = targetEmail ? { external_id: [targetEmail] } : {};
+      reqBody.include_subscription_ids = targetSubscriptionIds;
+      reqBody.target_channel = 'push';
+    }
+
+    if (targetPilot) {
+      // Sicurezza: il worker deve dichiarare esplicitamente di saper
+      // inviare a un singolo pilota. Un worker vecchio che ignorasse il
+      // destinatario trasformerebbe la push mirata in un broadcast.
+      const capResp = await fetch(PUSH_BACKEND_URL, { method: 'GET', cache: 'no-store' });
+      const cap = await capResp.json().catch(() => null);
+      const targetedSupported = Boolean(cap && (
+        cap.targetedPilot === true ||
+        cap.supportTargetPilot === true ||
+        cap.capabilities?.targetedPilot === true
+      ));
+      if (!capResp.ok || !targetedSupported) {
+        console.warn('[GRUPPOQUAD Push] Push mirata non inviata: worker senza supporto targetedPilot dichiarato.');
+        return false;
+      }
+    }
+
     const resp = await fetch(PUSH_BACKEND_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3939,9 +4010,19 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
     const rawText = await resp.text().catch(() => '');
     if (!resp.ok) {
       console.error('[GRUPPOQUAD Push] Errore HTTP:', resp.status, rawText);
+      return false;
     }
+    try {
+      const parsed = rawText ? JSON.parse(rawText) : null;
+      if (parsed && (parsed.success === false || parsed.ok === false || parsed.error || (Array.isArray(parsed.errors) && parsed.errors.length))) {
+        console.error('[GRUPPOQUAD Push] Backend ha rifiutato invio:', parsed);
+        return false;
+      }
+    } catch (_) { /* risposta non JSON ma HTTP OK: considerata accettata */ }
+    return true;
   } catch (err) {
     console.error('[GRUPPOQUAD Push] Errore di rete:', err);
+    return false;
   }
 }
 
@@ -4061,6 +4142,86 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             return ordered[hash % ordered.length];
         }
 
+        const qotwPushInFlight = new Set();
+
+        function getQotwPushKey(weekKey, pilotId) {
+            return `${String(weekKey || '')}_${String(pilotId || '')}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+        }
+
+        function saveQotwPushRecord(key, record) {
+            if (!qotwState.pushNotifications || typeof qotwState.pushNotifications !== 'object') {
+                qotwState.pushNotifications = {};
+            }
+            qotwState.pushNotifications[key] = record;
+            qotwState.updatedAt = Date.now();
+            saveState(true, [{ type: 'patch', path: 'qotwState', data: qotwState }]);
+        }
+
+        async function maybeNotifyQotwChosen(chosen, weekKey, selectionAlreadyExisted) {
+            if (!chosen || !weekKey) return;
+            const key = getQotwPushKey(weekKey, chosen.id);
+            if (!qotwState.pushNotifications || typeof qotwState.pushNotifications !== 'object') {
+                qotwState.pushNotifications = {};
+            }
+            const existing = qotwState.pushNotifications[key];
+
+            // La scelta gia presente quando questa funzione viene pubblicata
+            // non genera una push retroattiva (e nessuna push di prova).
+            if (!existing && selectionAlreadyExisted) {
+                saveQotwPushRecord(key, {
+                    weekKey,
+                    pilotId: chosen.id,
+                    status: 'suppressed-existing-selection',
+                    updatedAt: Date.now()
+                });
+                return;
+            }
+            if (existing && ['sent', 'skipped-preference', 'suppressed-existing-selection'].includes(existing.status)) return;
+            if (existing && existing.lastAttemptAt && (Date.now() - Number(existing.lastAttemptAt)) < 60 * 60 * 1000) return;
+            if (qotwPushInFlight.has(key)) return;
+
+            const prefs = (typeof getNotifyPrefs === 'function') ? getNotifyPrefs(chosen) : { pagella: true };
+            if (prefs.pagella === false) {
+                saveQotwPushRecord(key, {
+                    weekKey,
+                    pilotId: chosen.id,
+                    status: 'skipped-preference',
+                    updatedAt: Date.now()
+                });
+                return;
+            }
+
+            qotwPushInFlight.add(key);
+            const attempts = (Number(existing?.attempts) || 0) + 1;
+            try {
+                saveQotwPushRecord(key, {
+                    weekKey,
+                    pilotId: chosen.id,
+                    status: 'sending',
+                    attempts,
+                    lastAttemptAt: Date.now(),
+                    updatedAt: Date.now()
+                });
+                const ok = await sendGroupPushNotification({
+                    category: 'pagella',
+                    targetPilot: chosen,
+                    title: 'Sei stato scelto per il Quad della Settimana!!! 🎊',
+                    message: 'Compila i tuoi sentimenti sul quad e prendi i like ❤️ A fine anno faremo la classifica dei più gettonati!',
+                    url: window.location.href
+                });
+                saveQotwPushRecord(key, {
+                    weekKey,
+                    pilotId: chosen.id,
+                    status: ok ? 'sent' : 'failed',
+                    attempts,
+                    lastAttemptAt: Date.now(),
+                    updatedAt: Date.now()
+                });
+            } finally {
+                qotwPushInFlight.delete(key);
+            }
+        }
+
         function ensureWeeklyQuadSelection() {
             if (!pilots.length) return null;
             const weekKey = getCurrentIsoWeekKey();
@@ -4098,6 +4259,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                     saveState(true, [{ type: 'patch', path: 'qotwState', data: qotwState }]);
                 }
             }
+            // Push solo al pilota scelto, una volta per settimana/pilota.
+            maybeNotifyQotwChosen(chosen, weekKey, hadWeeklyChoice);
             return chosen;
         }
 
@@ -4166,6 +4329,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
 
             updateQotwLikeUI();
+            renderQotwLikeRanking();
         }
 
         function getVehicleLikes(pilot, veh) {
@@ -4186,6 +4350,60 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 if (heart) heart.textContent = liked ? '❤️' : '🤍';
                 if (cnt) cnt.textContent = String(count);
             });
+        }
+
+        function getQotwLikeRanking() {
+            const rows = [];
+            (Array.isArray(pilots) ? pilots : []).forEach(pilot => {
+                const vehicles = (pilot && Array.isArray(pilot.vehicles)) ? pilot.vehicles : [];
+                const seenVehicleIds = new Set();
+                vehicles.forEach(veh => {
+                    if (!veh) return;
+                    const vehicleId = String(veh.id || veh.model || '');
+                    if (seenVehicleIds.has(vehicleId)) return;
+                    seenVehicleIds.add(vehicleId);
+                    const likes = (veh.likes && typeof veh.likes === 'object') ? veh.likes : {};
+                    const count = Object.values(likes).filter(Boolean).length;
+                    if (count > 0) {
+                        rows.push({
+                            pilotId: pilot.id,
+                            pilotName: pilot.name || 'Pilota',
+                            vehicleId,
+                            model: veh.model || 'Quad ATV',
+                            cc: veh.cc || '',
+                            count
+                        });
+                    }
+                });
+            });
+            return rows.sort((a, b) =>
+                (b.count - a.count) ||
+                String(a.model).localeCompare(String(b.model), 'it', { sensitivity: 'base' }) ||
+                String(a.pilotName).localeCompare(String(b.pilotName), 'it', { sensitivity: 'base' })
+            );
+        }
+
+        function renderQotwLikeRanking() {
+            const el = document.getElementById('qotwLikeRanking');
+            if (!el) return;
+            const ranking = getQotwLikeRanking().slice(0, 10);
+            if (!ranking.length) {
+                el.innerHTML = '<li class="text-xs sm:text-sm text-stone-400 bg-mud-900 border border-dashed border-stone-700 rounded-xl px-3 py-3">Ancora nessun like: il primo quad gettonato apparirà qui ❤️</li>';
+                return;
+            }
+            const medals = ['🥇', '🥈', '🥉'];
+            el.innerHTML = ranking.map((row, idx) => `
+                <li class="flex items-center justify-between gap-3 bg-mud-900 border border-stone-800 rounded-xl px-3 py-2.5">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-8 shrink-0 text-center font-black ${idx < 3 ? 'text-base' : 'text-xs text-stone-400'}">${medals[idx] || (idx + 1)}</span>
+                        <div class="min-w-0">
+                            <p class="text-sm font-black text-white truncate">${escapeHtml(row.model)}${row.cc ? ` <span class="text-stone-400 font-bold">(${escapeHtml(String(row.cc))}cc)</span>` : ''}</p>
+                            <p class="text-[11px] font-bold text-quad-400 truncate">${escapeHtml(row.pilotName)}</p>
+                        </div>
+                    </div>
+                    <span class="shrink-0 inline-flex items-center gap-1 bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-black px-2.5 py-1 rounded-full">❤️ ${row.count}</span>
+                </li>
+            `).join('');
         }
 
         function toggleQotwLike(event) {
@@ -4211,6 +4429,7 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             featuredPilot.updatedAt = Date.now();
             saveState(true, [{ type: 'patch', path: `pilots/${featuredPilot.id}`, data: featuredPilot }]);
             updateQotwLikeUI();
+            renderQotwLikeRanking();
         }
 
         function openQotwModal() {
