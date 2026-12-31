@@ -2004,7 +2004,7 @@ body {
                         <div id="admin-pin-requests-list" class="space-y-2"></div>
                     </div>
 
-                    <div id="admin-pilots-list" class="space-y-3"></div>
+                    <div id="admin-pilots-list" class="space-y-3 overflow-y-auto overscroll-contain pr-1" aria-label="Elenco piloti amministratore, scorrevole"></div>
                 </section>
                 <div class="max-w-5xl mx-auto bg-mud-900 border border-stone-800 rounded-3xl overflow-hidden shadow-xl">
                     <div class="relative h-44 bg-mud-950">
@@ -6797,6 +6797,22 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         }
 
         // ==================== PROFILO, GARAGE MULTI-MEZZO & ADMIN ====================
+        function fitAdminPilotsListToFive() {
+            const adminList = document.getElementById('admin-pilots-list');
+            if (!adminList) return;
+            const cards = Array.from(adminList.children);
+            if (cards.length <= 5) {
+                adminList.style.maxHeight = '';
+                return;
+            }
+            const visibleCards = cards.slice(0, 5);
+            const heights = visibleCards.map(card => card.offsetHeight);
+            if (heights.some(height => !height)) return;
+            const gap = parseFloat(window.getComputedStyle(adminList).rowGap) || 12;
+            adminList.style.maxHeight = `${heights.reduce((sum, height) => sum + height, 0) + gap * (visibleCards.length - 1)}px`;
+        }
+        window.addEventListener('resize', fitAdminPilotsListToFive);
+
         function renderGarageTab() {
             const me = getCurrentPilot();
             if (!me) return;
@@ -6857,7 +6873,12 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                 if (me.isAdmin) {
                     renderAdminPinRequests();
                     const adminList = document.getElementById('admin-pilots-list');
-                    adminList.innerHTML = pilots.map(p => `
+                    const adminListScrollTop = adminList.scrollTop;
+                    const pilotsByName = [...pilots].sort((a, b) =>
+                        String(a.name || '').localeCompare(String(b.name || ''), 'it', { sensitivity: 'base' }) ||
+                        String(a.email || '').localeCompare(String(b.email || ''), 'it', { sensitivity: 'base' })
+                    );
+                    adminList.innerHTML = pilotsByName.map(p => `
                         <div class="bg-mud-950 border border-stone-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <p class="text-xs font-black text-white">${escapeHtml(p.name)} <span class="text-stone-400 font-normal">(${escapeHtml(p.email)})</span></p>
@@ -6880,6 +6901,8 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
                             </div>
                         </div>
                     `).join('');
+                    fitAdminPilotsListToFive();
+                    adminList.scrollTop = adminListScrollTop;
                 }
             }
         }
