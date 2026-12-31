@@ -6968,20 +6968,20 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
             }
             listEl.innerHTML = items.length ? items.map(d => {
                 const days = deadlineDaysLeft(d.date);
-                const badge = d.paid ? '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-black">PAGATA</span>' : days < 0
-                    ? '<span class="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-black">SCADUTA</span>'
+                const badge = d.paid ? '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[10px] font-black whitespace-nowrap">PAGATA</span>' : days < 0
+                    ? '<span class="px-2 py-0.5 rounded-lg bg-red-500/20 text-red-400 text-[10px] font-black whitespace-nowrap">SCADUTA</span>'
                     : days <= 30
-                        ? `<span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-[10px] font-black">${days === 0 ? 'OGGI' : 'TRA ' + days + ' GG'}</span>`
-                        : '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-black">OK</span>';
-                return `<div class="bg-mud-900 border ${days < 0 ? 'border-red-500/50' : days <= 30 ? 'border-amber-500/50' : 'border-stone-800'} rounded-2xl p-3 flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="text-xs font-black text-white truncate">${escapeHtml(d.type)} &bull; ${escapeHtml(vehName(d.vehicleId))}</p>
-                        <p class="text-[11px] text-stone-400">Scade il ${formatDeadlineDate(d.date)}${Number(d.recurrenceMonths) ? ' &bull; si ripete' : ''}</p>
+                        ? `<span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-[10px] font-black whitespace-nowrap">${days === 0 ? 'OGGI' : 'TRA ' + days + ' GG'}</span>`
+                        : '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-black whitespace-nowrap">OK</span>';
+                return `<div class="bg-mud-900 border ${days < 0 ? 'border-red-500/50' : days <= 30 ? 'border-amber-500/50' : 'border-stone-800'} rounded-2xl p-3 flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div class="min-w-0 w-full sm:w-auto">
+                        <p class="text-xs font-black text-white break-words">${escapeHtml(d.type)} &bull; ${escapeHtml(vehName(d.vehicleId))}</p>
+                        <p class="text-[11px] text-stone-400 mt-0.5">Scade il ${formatDeadlineDate(d.date)}${Number(d.recurrenceMonths) ? ' &bull; si ripete' : ''}</p>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">${badge}
-                        ${(d.paid||d.lastPaid) ? `<button type="button" onclick="reopenMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-white text-[10px] font-bold cursor-pointer">Riapri</button>${d.lastPaid?`<button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 text-emerald-400 text-[10px] font-bold cursor-pointer">Pagata</button>`:''}` : `<button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white text-[10px] font-bold cursor-pointer">Pagata</button>`}
-                        <button type="button" onclick="editMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-600 text-sky-400 hover:text-white text-[10px] font-bold cursor-pointer">Modifica</button>
-                        <button type="button" onclick="deleteMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold cursor-pointer">Elimina</button>
+                    <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">${badge}
+                        ${(d.paid||d.lastPaid) ? `<button type="button" onclick="reopenMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-2 sm:py-1 rounded-lg whitespace-nowrap flex-1 sm:flex-none text-center bg-amber-500/20 hover:bg-amber-500 text-amber-300 hover:text-white text-[10px] font-bold cursor-pointer">Riapri</button>${d.lastPaid?`<button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-2 sm:py-1 rounded-lg whitespace-nowrap flex-1 sm:flex-none text-center bg-emerald-600/20 text-emerald-400 text-[10px] font-bold cursor-pointer">Pagata</button>`:''}` : `<button type="button" onclick="markMyDeadlinePaid('${escapeHtml(d.id)}')" class="px-2.5 py-2 sm:py-1 rounded-lg whitespace-nowrap flex-1 sm:flex-none text-center bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white text-[10px] font-bold cursor-pointer">Pagata</button>`}
+                        <button type="button" onclick="editMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-2 sm:py-1 rounded-lg whitespace-nowrap flex-1 sm:flex-none text-center bg-sky-500/15 hover:bg-sky-600 text-sky-400 hover:text-white text-[10px] font-bold cursor-pointer">Modifica</button>
+                        <button type="button" onclick="deleteMyDeadline('${escapeHtml(d.id)}')" class="px-2.5 py-2 sm:py-1 rounded-lg whitespace-nowrap flex-1 sm:flex-none text-center bg-red-500/15 hover:bg-red-600 text-red-400 hover:text-white text-[10px] font-bold cursor-pointer">Elimina</button>
                     </div>
                 </div>`;
             }).join('') : '<p class="text-[11px] text-stone-500">Nessuna scadenza salvata. Aggiungi la prima qui sotto: mezzo, tipo e data.</p>';
