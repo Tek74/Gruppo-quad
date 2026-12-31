@@ -1341,13 +1341,13 @@ body {
                         </div>
                     </article>
 
-                    <div class="bg-mud-950 border border-stone-800 rounded-2xl p-4 sm:p-5">
+                    <div id="qotwLikeRankingBox" class="hidden bg-mud-950 border border-stone-800 rounded-2xl p-4 sm:p-5">
                         <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
                             <div>
                                 <h3 class="text-base sm:text-lg font-black text-white">Classifica like ❤️</h3>
                                 <p class="text-xs text-stone-400">I quad più gettonati: a fine anno faremo la classifica finale 🎊</p>
                             </div>
-                            <span class="text-[11px] font-bold text-quad-400 uppercase tracking-wider">Top 10</span>
+                            <span class="text-[11px] font-bold text-quad-400 uppercase tracking-wider">Top 10 · Solo amministratori</span>
                         </div>
                         <ol id="qotwLikeRanking" class="space-y-2 max-h-80 overflow-y-auto overscroll-contain pr-1" aria-label="Classifica dei quad con più like"></ol>
                     </div>
@@ -4384,8 +4384,17 @@ var currentMeteoTarget = { name: 'Valeggio sul Mincio', lat: 45.3541, lng: 10.73
         }
 
         function renderQotwLikeRanking() {
+            const box = document.getElementById('qotwLikeRankingBox');
             const el = document.getElementById('qotwLikeRanking');
-            if (!el) return;
+            if (!box || !el) return;
+            // Classifica riservata agli amministratori: per gli altri piloti
+            // il riquadro resta nascosto e senza contenuto renderizzato.
+            if (!isCurrentUserAdmin()) {
+                box.classList.add('hidden');
+                el.innerHTML = '';
+                return;
+            }
+            box.classList.remove('hidden');
             const ranking = getQotwLikeRanking().slice(0, 10);
             if (!ranking.length) {
                 el.innerHTML = '<li class="text-xs sm:text-sm text-stone-400 bg-mud-900 border border-dashed border-stone-700 rounded-xl px-3 py-3">Ancora nessun like: il primo quad gettonato apparirà qui ❤️</li>';
